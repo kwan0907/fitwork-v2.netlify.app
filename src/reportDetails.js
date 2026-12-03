@@ -27,3 +27,38 @@ export function recordedCost(row) {
   const amount = Number(value)
   return Number.isFinite(amount) ? amount : null
 }
+
+export function reportItemSummary(row) {
+  let note = String(row?.note || row?.product_name || '').trim()
+    .replace(/^\[(?:交易毛利|淨利):\s*\$?\s*-?[\d,.]+\]\s*/, '')
+  const name = String(row?.client_name || '').trim()
+  if (name && note.startsWith(`【${name}】`)) note = note.slice(name.length + 2).trim()
+  if (name && note.startsWith(`${name} (`) && note.endsWith(')')) {
+    note = note.slice(name.length + 2, -1).trim()
+  }
+  return note.replace(/\s*\n\s*/g, ' · ') || row?.category || '未填寫'
+}
+
+export function filterReportDetailRows(rows, query = '', sort = 'date_desc') {
+  const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase().trim()
+  const terms = normalize(query).split(/\s+/).filter(Boolean)
+  const matches = (rows || []).filter(row => {
+    const text = normalize([row.client_name, row.note, row.product_name, row.category,
+      row.branch, row.staff, row.handled_by, row.day, row.created_at].join(' '))
+    return terms.every(term => text.includes(term))
+  })
+  const field = sort.startsWith('amount_') ? 'amount' : sort.startsWith('profit_') ? 'profit' : 'created_at'
+  const direction = sort.endsWith('_asc') ? 1 : -1
+  const value = row => {
+    const raw = row[field]
+    if (raw === null || raw === undefined || String(raw).trim() === '') return null
+    const parsed = field === 'created_at' ? Date.parse(raw) : Number(raw)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return [...matches].sort((a, b) => {
+    const left = value(a), right = value(b)
+    if (left === null) return right === null ? 0 : 1
+    if (right === null) return -1
+    return (left - right) * direction
+  })
+}

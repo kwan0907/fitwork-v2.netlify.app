@@ -1,8 +1,8 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMainStore } from '../stores/mainStore'
 import { calculateReport, calculateTrialFunnel, reportPeriod } from '../reportMath'
-import { recordedCost, reportDetailRows, reportDetailTotal } from '../reportDetails'
+import { recordedCost, reportDetailRows, reportDetailTotal, filterReportDetailRows, reportItemSummary } from '../reportDetails'
 import { supabase, isReadOnlyPreview } from '../supabase'
 import { downloadOwnedTransactionsBackup } from '../transactionsBackup'
 import { candidatePaidTrials, planTrialCorrection, trialCorrectionRecord, sameTrialSource } from '../trialCorrection'
@@ -54,8 +54,36 @@ const trialTime = value => {
 const detailDialog = ref(null)
 const detailSelection = ref(null)
 const detailLimit = ref(20)
+const detailMode = ref('compact')
+const detailQuery = ref('')
+const detailSort = ref('date_desc')
+const expandedDetailId = ref(null)
+const detailScroll = ref(null)
 const detailRows = computed(() => reportDetailRows(report.value, detailSelection.value))
-const visibleDetailRows = computed(() => detailRows.value.slice(0, detailLimit.value))
+const filteredDetailRows = computed(() => filterReportDetailRows(detailRows.value, detailQuery.value, detailSort.value))
+const visibleDetailRows = computed(() => filteredDetailRows.value.slice(0, detailLimit.value))
+const isDetailExpanded = row => detailMode.value === 'full' || expandedDetailId.value === row.id
+const detailPanelId = row => `report-detail-${encodeURIComponent(String(row.id))}`
+const shortDetailDate = row => {
+  const [year, month, day] = String(row.day || '').split('-')
+  return day ? `${Number(day)}/${Number(month)}/${year}` : '日期未填'
+}
+
+function toggleDetail(row) {
+  expandedDetailId.value = expandedDetailId.value === row.id ? null : row.id
+}
+
+function setDetailMode(mode) {
+  detailMode.value = mode
+  expandedDetailId.value = null
+}
+
+watch([detailQuery, detailSort], async () => {
+  detailLimit.value = 20
+  expandedDetailId.value = null
+  await nextTick()
+  detailScroll.value?.scrollTo({ top: 0 })
+})
 const detailTotal = computed(() => reportDetailTotal(report.value, detailSelection.value))
 const detailTitle = computed(() => {
   const selection = detailSelection.value
@@ -66,7 +94,11 @@ const detailTotalLabel = computed(() => ({ gross: '交易毛利', net: '帳面�
 
 async function openReportDetails(scope, options = {}) {
   detailSelection.value = { scope, ...options }
+  detailQuery.value = ''
+  detailSort.value = 'date_desc'
   detailLimit.value = 20
+  await nextTick()
+  expandedDetailId.value = scope === 'transaction' ? options.id : null
   await nextTick()
   if (!detailDialog.value?.open) detailDialog.value?.showModal()
 }
@@ -305,14 +337,35 @@ function exportCsv() {
             <button type="button" class="detail-close" aria-label="關閉明細" autofocus @click="closeReportDetails">✕</button>
           </header>
           <div class="detail-summary">
-            <div><span>{{ detailTotalLabel }}</span><strong>{{ formatMoney(detailTotal) }}</strong></div><span>{{ detailRows.length }} 筆交易</span>
+            <div><span>{{ detailTotalLabel }}{{ detailQuery.trim() ? '（全部）' : '' }}</span><strong>{{ formatMoney(detailTotal) }}</strong></div><span>{{ detailRows.length }} 筆交易</span>
           </div>
-          <div class="detail-scroll">
+          <div class="detail-toolbar">
+            <div class="detail-search"><input v-model="detailQuery" type="search" aria-label="搜尋交易明細" placeholder="搜尋客戶、產品、收款人…"><button v-if="detailQuery" type="button" aria-label="清除明細搜尋" @click="detailQuery = ''">✕</button></div>
+            <select v-model="detailSort" aria-label="明細排序">
+              <option value="date_desc">日期：新至舊</option><option value="date_asc">日期：舊至新</option>
+              <option value="amount_desc">金額：高至低</option><option value="amount_asc">金額：低至高</option>
+              <option value="profit_desc">利潤：高至低</option><option value="profit_asc">利潤：低至高</option>
+            </select>
+            <div class="detail-view-switch" role="group" aria-label="明細顯示方式">
+              <button type="button" :aria-pressed="detailMode === 'compact'" @click="setDetailMode('compact')">精簡</button>
+              <button type="button" :aria-pressed="detailMode === 'full'" @click="setDetailMode('full')">完整</button>
+            </div>
+          </div>
+          <div v-if="detailQuery.trim()" class="detail-search-status" role="status">找到 {{ filteredDetailRows.length }} / {{ detailRows.length }} 筆交易</div>
+          <div ref="detailScroll" class="detail-scroll" :class="{ 'full-view': detailMode === 'full' }">
             <p v-if="!complete" class="report-alert" role="status">資料仍在載入，以下先列已讀取紀錄。</p>
             <p v-if="detailSelection?.scope === 'net'" class="detail-note">收入按交易毛利計算，再扣營運支出；產品採購及已計入成本嘅付款不重複扣減。</p>
-            <p v-if="!detailRows.length" class="empty-note" role="status">呢個期間同分店冇相關交易紀錄。</p>
-            <article v-for="row in visibleDetailRows" :key="row.id" class="detail-transaction">
-              <div class="detail-transaction-heading"><b>{{ row.category || '未分類' }}</b><strong :class="row.kind">{{ row.kind === 'expense' ? '−' : '+' }}{{ formatMoney(row.amount) }}</strong></div>
+            <p v-if="!filteredDetailRows.length" class="empty-note" role="status">{{ detailQuery.trim() ? '搵唔到符合搜尋嘅交易，試吓其他姓名或產品。' : '呢個期間同分店冇相關交易紀錄。' }}</p>
+            <div v-if="filteredDetailRows.length" class="detail-columns" aria-hidden="true"><span>客戶／日期</span><span>購買項目</span><span>金額</span><span>交易利潤</span><span></span></div>
+            <article v-for="row in visibleDetailRows" :key="row.id" class="detail-transaction" :class="{ expanded: isDetailExpanded(row) }">
+              <button type="button" class="detail-compact-row" :aria-expanded="isDetailExpanded(row)" :aria-controls="detailPanelId(row)" :disabled="detailMode === 'full'" @click="toggleDetail(row)">
+                <span class="detail-person"><strong>{{ row.client_name || '未記名' }}</strong><small>{{ shortDetailDate(row) }} · {{ row.branch || '未填分店' }}</small></span>
+                <span class="detail-item" :title="reportItemSummary(row)"><span>{{ reportItemSummary(row) }}</span><small>{{ row.category || '未分類' }}<span v-if="row.profitNeedsReview || row.dateNeedsReview" class="compact-review"> · 待核對</span></small></span>
+                <span class="detail-amount"><strong :class="row.kind">{{ row.kind === 'expense' ? '−' : '+' }}{{ formatMoney(row.amount) }}</strong><small class="mobile-profit">{{ row.kind === 'income' ? '利潤 ' + formatMoney(row.profit) : row.excluded ? '淨利不重扣' : '營運支出' }}</small></span>
+                <span class="detail-margin">{{ row.kind === 'income' ? formatMoney(row.profit) : row.excluded ? '淨利不重扣' : '—' }}</span>
+                <span class="detail-chevron" aria-hidden="true">{{ isDetailExpanded(row) ? '⌃' : '⌄' }}</span>
+              </button>
+              <div v-if="isDetailExpanded(row)" :id="detailPanelId(row)" class="detail-expanded">
               <dl class="detail-facts">
                 <div><dt>日期／時間</dt><dd>{{ trialTime(row.created_at) }}</dd></div>
                 <div><dt>分店</dt><dd>{{ row.branch || '未填分店' }}</dd></div>
@@ -326,8 +379,9 @@ function exportCsv() {
               <div class="detail-note-box"><b>項目／備註</b><p>{{ row.note || row.product_name || '未填寫' }}</p></div>
               <p v-if="row.excluded" class="detail-note">此項已列入現金流水，淨利不重扣。</p>
               <p v-if="row.profitNeedsReview || row.dateNeedsReview" class="detail-review">{{ row.trialOverlap ? '試堂利潤可能重複，請核對原始紀錄。' : '此筆資料待核對。' }}</p>
+              </div>
             </article>
-            <button v-if="detailRows.length > detailLimit" type="button" class="show-more" @click="detailLimit += 20">顯示更多（尚有 {{ detailRows.length - detailLimit }} 筆）</button>
+            <button v-if="filteredDetailRows.length > detailLimit" type="button" class="show-more" @click="detailLimit += 20">顯示更多（尚有 {{ filteredDetailRows.length - detailLimit }} 筆）</button>
           </div>
         </div>
       </dialog>
@@ -348,15 +402,23 @@ function exportCsv() {
 .hero-metric .metric-hint{flex-shrink:0}.metric-card:focus-visible,.category-row:focus-visible,.ledger-open:focus-visible,.detail-close:focus-visible,.show-more:focus-visible{outline:3px solid #a86543;outline-offset:4px}
 .category-row{width:100%;background:none;border:0;border-top:1px solid #f0e7de;font:inherit;text-align:left;cursor:pointer}.category-name{color:#45392f;font-weight:900;min-width:0}
 .ledger-open>span:first-child{color:#3d332b}.ledger-open{width:100%;font:inherit;text-align:left;background:none;border:0;color:inherit;cursor:pointer}.ledger-row .ledger-detail-hint{display:block;margin-top:5px;color:#a86543;font-size:11px;font-weight:700}
-.report-detail-dialog{width:calc(100% - 32px);max-width:700px;max-height:calc(100dvh - 40px);margin:auto;padding:0;border:1px solid #e3d3c5;border-radius:24px;background:#fffaf5;color:#3d332b;font-family:inherit;box-shadow:0 24px 80px #35271f40;overflow:hidden}
+/* Compact rows keep several customers visible; original fields stay in the expansion. */
+.report-detail-dialog{width:calc(100% - 32px);max-width:1020px;max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #e3d3c5;border-radius:22px;background:#fffaf5;color:#3d332b;font-family:inherit;box-shadow:0 24px 80px #35271f40;overflow:hidden}
 .report-detail-dialog::backdrop{background:#36271e80;backdrop-filter:blur(3px)}
-.report-dialog-content{display:flex;flex-direction:column;max-height:calc(100dvh - 42px);min-height:0}
-.detail-heading{display:flex;flex-shrink:0;gap:14px;align-items:center;justify-content:space-between;padding:22px 24px 16px}.detail-heading h2{font-size:22px;margin:0;overflow-wrap:anywhere}.detail-heading .eyebrow{font-size:11px;letter-spacing:.06em}
-.detail-close{flex-shrink:0;width:36px;height:36px;border:0;border-radius:50%;background:#f0e5da;color:#695447;font-size:17px;cursor:pointer}
-.detail-summary{display:flex;flex-shrink:0;gap:12px;align-items:center;justify-content:space-between;margin:0 24px 14px;padding:14px 16px;border-radius:14px;background:#f1ecdf}.detail-summary span{font-size:12px;color:#7b725f}.detail-summary strong{display:block;margin-top:4px;font-size:27px;color:#6c7750}
-.detail-scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 24px 24px;min-height:0}.detail-scroll>.report-alert{margin-top:0}
-.detail-transaction{padding:17px;margin-top:12px;border:1px solid #e9dcd0;border-radius:17px;background:#fffdf9}.detail-transaction-heading{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.detail-transaction-heading>b{font-size:15px}.detail-transaction-heading strong{font-size:18px;overflow-wrap:anywhere;text-align:right}.detail-transaction-heading .income{color:#6e7c4f}.detail-transaction-heading .expense{color:#b36c4d}
-.detail-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:17px 0}.detail-facts>div{min-width:0}.detail-facts dt{font-size:11px;color:#928171;margin-bottom:4px}.detail-facts dd{margin:0;font-size:13px;font-weight:700;overflow-wrap:anywhere}
-.detail-note-box{padding-top:12px;border-top:1px solid #eee3d8}.detail-note-box>b{font-size:11px;color:#928171}.detail-note-box p{font-size:13px;line-height:1.65;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.detail-note,.detail-review{font-size:12px;line-height:1.6;color:#82705d}.detail-review{color:#a36336}
-@media(max-width:600px){.report-detail-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 24px);border-radius:20px}.report-dialog-content{max-height:calc(100dvh - 26px)}.detail-heading{padding:18px 17px 13px}.detail-summary{margin:0 17px 10px}.detail-scroll{padding:0 17px 20px}.detail-transaction{padding:14px}.hero-metric .metric-hint{margin-top:6px}.detail-summary strong{font-size:25px}}
+.report-dialog-content{display:flex;flex-direction:column;max-height:calc(100dvh - 34px);min-height:0}
+.detail-heading{display:flex;flex-shrink:0;gap:12px;align-items:center;justify-content:space-between;padding:16px 20px 10px}.detail-heading h2{font-size:20px;margin:0;overflow-wrap:anywhere}.detail-heading .eyebrow{font-size:11px;letter-spacing:.04em;margin-bottom:3px}
+.detail-close{flex-shrink:0;width:34px;height:34px;border:0;border-radius:50%;background:#f0e5da;color:#695447;font-size:16px;cursor:pointer}
+.detail-summary{display:flex;flex-shrink:0;gap:12px;align-items:center;justify-content:space-between;margin:0 20px 10px;padding:9px 12px;border-radius:11px;background:#f1ecdf}.detail-summary>div{display:flex;gap:12px;align-items:baseline;min-width:0;flex-wrap:wrap}.detail-summary span{font-size:12px;color:#7b725f}.detail-summary>span{white-space:nowrap}.detail-summary strong{font-size:22px;color:#6c7750;line-height:1.25}
+.detail-toolbar{display:flex;flex-shrink:0;gap:9px;padding:0 20px 11px;align-items:center}.detail-search{display:flex;position:relative;flex:1;min-width:100px}.detail-search input,.detail-toolbar select{box-sizing:border-box;min-width:0;height:36px;border:1px solid #e2d4c7;border-radius:9px;background:#fffdf9;color:#514338;font:inherit;font-size:13px}.detail-search input{width:100%;padding:7px 32px 7px 11px}.detail-search input::-webkit-search-cancel-button{appearance:none}.detail-search>button{position:absolute;right:5px;top:4px;width:28px;height:28px;border:0;background:none;color:#8d7563;cursor:pointer}.detail-toolbar select{padding:6px 8px;max-width:145px}.detail-view-switch{display:flex;flex-shrink:0;border:1px solid #ddcdbd;border-radius:9px;overflow:hidden}.detail-view-switch button{height:34px;min-width:52px;padding:6px 10px;border:0;background:#fffdf9;color:#8b6c55;font:inherit;font-size:13px;cursor:pointer}.detail-view-switch button[aria-pressed="true"]{background:#a86645;color:#fff;font-weight:800}.detail-search-status{flex-shrink:0;font-size:12px;color:#8b735f;padding:0 20px 9px}
+.detail-scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 16px;min-height:0}.detail-scroll>.report-alert{margin-top:0}.detail-scroll>.detail-note{margin:0 0 9px}
+.detail-columns,.detail-compact-row{display:grid;grid-template-columns:minmax(125px,1.05fr) minmax(130px,1.5fr) 120px 100px 18px;gap:12px;align-items:center}.detail-columns{position:sticky;top:0;z-index:1;padding:9px 10px;background:#f3ece3;color:#8a7562;font-size:11px;font-weight:700;border-radius:8px}.detail-columns>span:nth-child(3),.detail-columns>span:nth-child(4){text-align:right}
+.detail-transaction{border-bottom:1px solid #eadfd3}.detail-compact-row{box-sizing:border-box;width:100%;min-height:62px;padding:10px;border:0;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}.detail-compact-row:hover{background:#f6efe6}.detail-compact-row:disabled{opacity:1;color:inherit;cursor:default}.detail-compact-row:focus-visible,.detail-view-switch button:focus-visible,.detail-search input:focus-visible,.detail-toolbar select:focus-visible{outline:2px solid #a86543;outline-offset:-2px}.detail-person,.detail-item{min-width:0}.detail-person strong{display:block;font-size:14px;overflow-wrap:anywhere}.detail-person small,.detail-item>small{display:block;font-size:11px;line-height:1.4;color:#8c7b6c;margin-top:3px}.detail-item>span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px;line-height:1.4}.detail-amount,.detail-margin{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.detail-amount strong{font-size:14px}.detail-amount .income{color:#657749}.detail-amount .expense{color:#ad6243}.detail-margin{font-size:13px;color:#77624e}.detail-chevron{text-align:center;color:#a07458;font-size:18px}.mobile-profit{display:none}.compact-review{color:#a36336}
+.detail-transaction.expanded{background:#fffdf9}.detail-transaction.expanded .detail-compact-row{background:#f5ede2}.detail-expanded{padding:0 14px 14px}.detail-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:14px 0}.detail-facts>div{min-width:0}.detail-facts dt{font-size:11px;color:#928171;margin-bottom:4px}.detail-facts dd{margin:0;font-size:13px;font-weight:700;overflow-wrap:anywhere}.detail-note-box{padding-top:10px;border-top:1px solid #eee3d8}.detail-note-box>b{font-size:11px;color:#928171}.detail-note-box p{font-size:13px;line-height:1.6;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.detail-note,.detail-review{font-size:12px;line-height:1.5;color:#82705d}.detail-review{color:#a36336;margin-bottom:0}.full-view .detail-transaction{margin-bottom:10px;border:1px solid #eadfd3;border-radius:12px;overflow:hidden}.full-view .detail-compact-row{background:#f5ede2}.full-view .detail-chevron{visibility:hidden}
+@media(max-width:660px){
+ .report-detail-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 20px);border-radius:18px}.report-dialog-content{max-height:calc(100dvh - 22px)}
+ .detail-heading{padding:12px 13px 8px}.detail-heading h2{font-size:18px}.detail-summary{margin:0 13px 8px;padding:8px 10px}.detail-summary>div{gap:3px 8px}.detail-summary strong{font-size:20px}.detail-summary span{font-size:11px}
+ .detail-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:0 13px 9px}.detail-search{grid-column:1/-1}.detail-toolbar select{width:100%;max-width:none}.detail-search-status{padding:0 13px 8px}.detail-scroll{padding:0 13px 14px}.detail-columns{display:none}
+ .detail-compact-row{grid-template-columns:minmax(0,1fr) auto 14px;grid-template-areas:"person amount chevron" "item amount chevron";column-gap:9px;row-gap:3px;min-height:68px;padding:10px 4px}.detail-person{grid-area:person;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}.detail-person strong{display:inline;font-size:14px}.detail-person small{display:inline;margin:0;font-size:10px}.detail-item{grid-area:item}.detail-item>span{font-size:12px}.detail-item>small{display:none}.detail-amount{grid-area:amount}.detail-amount strong{font-size:13px}.mobile-profit{display:block;font-size:11px;color:#8b7562;margin-top:5px}.detail-margin{display:none}.detail-chevron{grid-area:chevron;font-size:16px}.detail-facts{grid-template-columns:1fr 1fr;gap:11px 15px}.detail-expanded{padding:0 10px 12px}.detail-transaction.expanded .detail-compact-row{padding-left:8px;padding-right:8px}
+}
+@media(max-width:360px){.detail-person{gap:2px 6px}.detail-person small{font-size:10px}.detail-amount strong{font-size:12px}.detail-compact-row{column-gap:6px}.detail-view-switch button{min-width:48px}}
 </style>
