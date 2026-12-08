@@ -23,7 +23,7 @@ async function exportBackup() {
   backupSummary.value = ''
   try {
     const counts = await downloadAccountBackup()
-    backupSummary.value = `已匯出 ${counts.clients} 位客戶、${counts.transactions} 筆交易，以及其他帳戶資料。請將檔案妥善保存。`
+    backupSummary.value = `已匯出 ${counts.clients} 位客戶、${counts.transactions} 筆交易、${counts.bz_product_fund_entries} 筆資金／杯數／宣傳紀錄，以及其他帳戶資料。請將檔案妥善保存。`
   } catch (error) {
     backupSummary.value = error?.message || '匯出失敗，請再試。'
   } finally {
@@ -158,7 +158,7 @@ async function handleLogout() {
 
     <div class="card bz-backup-card">
       <div class="section-title">資料備份</div>
-      <p class="desc">下載呢個帳戶可讀取嘅客戶、交易、庫存、收支、活動同套票設定。匯出只會讀取資料，唔會改動紀錄。</p>
+      <p class="desc">下載呢個帳戶可讀取嘅客戶、交易、庫存、收支、活動、套票設定、產品預留設定、補貨、杯數同每月宣傳紀錄，亦保留已作廢紀錄。匯出只會讀取資料，唔會改動紀錄。</p>
       <button class="btn-save" type="button" :disabled="exportingBackup" @click="exportBackup">{{ exportingBackup ? '正在整理資料…' : '下載帳戶資料 JSON' }}</button>
       <p v-if="backupSummary" class="bz-backup-result" role="status">{{ backupSummary }}</p>
       <p class="desc">登入密碼、伺服器操作日誌同檔案儲存需要另外喺 Supabase 做專案級備份。</p>

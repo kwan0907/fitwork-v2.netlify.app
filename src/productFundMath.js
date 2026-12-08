@@ -56,8 +56,8 @@ export function withProductFundCash(transactions, entries) {
 export function suggestedSaleCups(transaction) {
   if (transaction.type !== 'income' || !['運動套票', '運動'].includes(transaction.category)) return null
   const text = String(transaction.note || '')
-  if (/35點套票|運動30點送5點/.test(text)) return 17.5
-  if (/10點套票|運動10點/.test(text)) return 5
+  if (/售出\s+(?:35點套票|運動30點送5點)(?=$|[\s(（【\[])/.test(text)) return 17.5
+  if (/售出\s+(?:10點套票|運動10點)(?=$|[\s(（【\[])/.test(text)) return 5
   return null
 }
 
@@ -107,10 +107,10 @@ export function fundCsv(entries) {
   const header = ['日期', '分店', '種類', '金額', '杯數', 'VP', '客人未用格數', '鋪頭現貨杯數', '後台可用杯數', '統計月份', '查詢人數', '原交易編號', '狀態', '作廢原因', '備註']
   const escape = value => {
     let text = String(value ?? '')
-    if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`
+    if (typeof value === 'string' && /^[\s]*[=+@-]/.test(text)) text = `'${text}`
     return `"${text.replaceAll('"', '""')}"`
   }
-  return '\ufeff' + [header, ...(entries || []).map(row => [row.record_date, row.branch, FUND_LABELS[row.kind], row.amount, row.cups, row.vp, row.customer_points, row.stock_cups, row.backend_cups, row.period_month, row.inquiries, row.linked_transaction_id, row.voided_at ? '已作廢' : '有效', row.void_reason, row.note])].map(row => row.map(escape).join(',')).join('\r\n')
+  return '\ufeff' + [header, ...(entries || []).map(row => [row.record_date, row.branch, FUND_LABELS[row.kind], optionalNumber(row.amount), optionalNumber(row.cups), optionalNumber(row.vp), optionalNumber(row.customer_points), optionalNumber(row.stock_cups), optionalNumber(row.backend_cups), row.period_month, optionalNumber(row.inquiries), row.linked_transaction_id, row.voided_at ? '已作廢' : '有效', row.void_reason, row.note])].map(row => row.map(escape).join(',')).join('\r\n')
 }
 
 export function marketingMonthSummary(transactions, entries, month, branch) {

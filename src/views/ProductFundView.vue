@@ -13,6 +13,7 @@ const query = ref(''), showVoided = ref(false), recordLimit = ref(30), duplicate
 const settings = computed(() => fund.settings.find(row => row.branch === branch.value))
 const summary = computed(() => summarizeProductFund(settings.value || { branch: branch.value }, fund.entries, today))
 const marketing = computed(() => marketingMonthSummary(main.transactions, fund.entries, month.value, branch.value))
+const formMarketing = computed(() => marketingMonthSummary(main.transactions, fund.entries, form.value.period_month, branch.value))
 const pendingSales = computed(() => unallocatedFundSales(main.transactions, fund.entries, settings.value, today))
 const branchRows = computed(() => fund.entries.filter(row => row.branch === branch.value))
 const rows = computed(() => branchRows.value.filter(row => (showVoided.value || !row.voided_at) && (tab.value === 'marketing' ? row.kind === 'marketing' : row.kind !== 'marketing') &&
@@ -36,7 +37,7 @@ function navigatePending() {
   if (quick?.kind === 'marketing-months') { tab.value = 'marketing'; main.pendingQuickEntry = null }
   if (quick?.kind === 'product-fund') { tab.value = 'fund'; main.pendingQuickEntry = null }
 }
-onMounted(async () => { navigatePending(); await Promise.all([fund.load(), main.loadAllTransactions()]) })
+onMounted(async () => { navigatePending(); await Promise.all([fund.load(true), main.loadAllTransactions()]) })
 watch(() => main.pendingQuickEntry, navigatePending)
 watch([branch, tab, month, query, showVoided], () => { recordLimit.value = 30; message.value = '' })
 watch(tab, value => { if (value==='marketing' && !month.value) month.value = today.slice(0,7) })
@@ -54,7 +55,6 @@ function openForm(kind, transaction = null) {
       const prev = new Date(`${today.slice(0,7)}-01T00:00:00Z`); prev.setUTCDate(0)
       form.value.period_month = month.value && month.value < today.slice(0,7) ? month.value : prev.toISOString().slice(0,7)
     }
-    if (kind === 'marketing') { form.value.amount = marketing.value.ledgerCount ? marketing.value.ledgerAmount : '' }
     if (kind === 'allocation' && transaction) {
       form.value.linked_transaction_id = transaction.id; form.value.record_date = hkDay(transaction.created_at)
       form.value.cups = transaction.suggestedCups ?? ''; form.value.amount = transaction.suggestedCups === null ? '' : roundFund(transaction.suggestedCups * Number(settings.value?.estimated_cost_per_cup || 27))
@@ -99,6 +99,9 @@ async function save() {
       if (['refill','allocation'].includes(kind)) row.linked_transaction_id = f.linked_transaction_id || null
       if (kind === 'snapshot') for (const key of ['customer_points','stock_cups','backend_cups']) row[key] = optionalNumber(f[key])
       if (['usage','marketing'].includes(kind)) row.period_month = `${f.period_month}-01`
+      if (['usage','marketing'].includes(kind) && activeFundEntries(branchRows.value).some(existing => existing.kind === kind && existing.period_month === row.period_month)) {
+        throw new Error(`${f.period_month} 已經有一筆${FUND_LABELS[kind]}；請先核對原紀錄。如需更正，先作廢再重填。`)
+      }
       if (kind === 'marketing') row.inquiries = optionalNumber(f.inquiries)
       await fund.addEntry(row)
       message.value = kind === 'marketing' ? '每月宣傳概算已儲存，未另外扣減利潤。' : '已儲存。補貨只計現金支出，套票利潤唔會再扣。'
@@ -175,7 +178,7 @@ const dialogTitle = computed(() => dialogKind.value === 'settings' ? '起始金�
           <label v-if="['refill','usage','allocation'].includes(dialogKind)">{{ dialogKind==='usage' ? '全月實際用咗幾多杯？' : dialogKind==='allocation' ? '今次套票預留幾多杯產品？' : '今批可供杯數' }}<input v-model="form.cups" type="number" :min="dialogKind==='usage' ? 0 : 0.01" step="0.01" :required="dialogKind!=='allocation'" @input="dialogKind==='allocation' && recalcAllocation()"></label>
           <label v-if="['refill','allocation','adjustment','marketing'].includes(dialogKind)">{{ dialogKind==='adjustment' ? '調整金額（增加填正數，提走填負數）' : dialogKind==='allocation' ? '今次撥入產品預留金額' : dialogKind==='marketing' ? '全月宣傳費概算' : '今批實付產品金額' }}<input v-model="form.amount" type="number" step="0.01" :min="dialogKind==='adjustment' ? undefined : 0" :readonly="dialogKind==='refill' && Boolean(form.linked_transaction_id)" required></label>
           <label v-if="dialogKind==='refill'">VP 分數（選填）<input v-model="form.vp" type="number" min="0" step="0.0001"></label>
-          <template v-if="dialogKind==='marketing'"><label>全月大約有幾多個查詢？<input v-model="form.inquiries" type="number" min="0" step="1" required></label><p class="pf-notice">月度概算只記成效，唔會自動新增廣告支出或再扣利潤。同一月份每間分店只保留一筆有效概算；更正時先作廢原紀錄。</p></template>
+          <template v-if="dialogKind==='marketing'"><label>全月大約有幾多個查詢？<input v-model="form.inquiries" type="number" min="0" step="1" required></label><p class="pf-notice">{{ form.period_month }} 流水帳參考：{{ formMarketing.ledgerCount }} 筆，共 {{ money(formMarketing.ledgerAmount) }}。概算由你核對後填入，唔會自動帶入其他月份嘅金額。</p><p v-if="formMarketing.saved" class="pf-notice warning">呢個月份已記錄概算：{{ money(formMarketing.amount) }}、{{ number(formMarketing.inquiries) }} 個查詢。如需更正，先作廢原紀錄再重填。</p><p class="pf-notice">月度概算只記成效，唔會自動新增廣告支出或再扣利潤。同一月份每間分店只保留一筆有效概算；更正時先作廢原紀錄。</p></template>
           <p v-if="dialogKind==='allocation'" class="pf-notice">只撥入產品預留，唔係額外支出，亦唔會改原套票成本。建議杯數請先核對。</p>
           <label>備註{{ dialogKind==='adjustment' ? '／原因（必填）' : '（選填）' }}<textarea v-model="form.note" :required="dialogKind==='adjustment'" placeholder="產品、單據、平台或其他說明"></textarea></label>
           <div v-if="duplicateCandidates.length" class="pf-notice warning"><b>有 {{ duplicateCandidates.length }} 筆相同日期及金額紀錄。</b><p>同一筆請選原有產品採購連結，避免重複計現金。</p><label class="pf-checkbox"><input v-model="duplicateConfirmed" type="checkbox">已核對，今次係另一批獨立補貨</label></div>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { summarizeProductFund, withProductFundCash, validateFundEntry, unallocatedFundSales, marketingMonthSummary, fundCsv } from '../src/productFundMath.js'
+import { summarizeProductFund, withProductFundCash, validateFundEntry, unallocatedFundSales, marketingMonthSummary, fundCsv, suggestedSaleCups } from '../src/productFundMath.js'
 import { calculateReport } from '../src/reportMath.js'
 
 const config = { branch:'觀塘', start_date:'2026-12-08', opening_reserve:10000, estimated_cost_per_cup:27, points_per_cup:2, refill_cups:200 }
@@ -68,4 +68,14 @@ test('entry validation rejects invalid dates, incomplete metrics, future months 
 test('CSV keeps voided history and escapes spreadsheet formulas and quotes', () => {
   const csv=fundCsv([{kind:'refill',record_date:'2026-12-08',branch:'觀塘',note:'=SUM(1,2) "test"',voided_at:'2026-12-09',void_reason:'填錯'}])
   assert.match(csv,/已作廢/);assert.match(csv,/'=SUM/);assert.match(csv,/""test""/)
+})
+test('CSV exports signed money as numbers while protecting formula-looking text notes', () => {
+  const csv=fundCsv([{kind:'adjustment',record_date:'2026-12-08',branch:'觀塘',amount:'-100.50',note:'-SUM(A1:A2)'}])
+  assert.match(csv,/,"-100\.5",/)
+  assert.doesNotMatch(csv,/,"'-100/)
+  assert.match(csv,/'-SUM/)
+})
+test('package suggestions require an exact sold label and do not treat larger or bonus packages as standard tickets',()=>{
+  for(const note of ['售出 135點套票','售出 運動10點送5點','其他項目備註：35點套票']) assert.equal(suggestedSaleCups({...sale,note}),null)
+  for(const note of ['[批量匯入] 售出 35點套票 (新客)','售出 35點套票（試堂開卡）','售出 運動30點送5點']) assert.equal(suggestedSaleCups({...sale,note}),17.5)
 })
