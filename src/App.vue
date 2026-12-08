@@ -1,6 +1,8 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { useMainStore } from './stores/mainStore'
+import { useProductFundStore } from './stores/productFundStore'
+import ProductFundView from './views/ProductFundView.vue'
 import { supabase, isReadOnlyPreview } from './supabase'
 import { makeDemoPreviewData } from './demoPreview'
 import { getRememberLogin, setRememberLogin } from './authStorage'
@@ -25,11 +27,12 @@ import SettingsView from './views/SettingsView.vue'
 // 公用組件引入
 
 const store = useMainStore()
+const productFund = useProductFundStore()
 
 // --- 系統狀態 ---
 const session = ref(null)
 watch(() => session.value?.user?.email, (email, previousEmail) => {
-  if (email !== previousEmail) store.monitorProfiles = []
+  if (email !== previousEmail) { store.monitorProfiles = []; productFund.reset() }
 })
 const email = ref('')
 const password = ref('')
@@ -387,6 +390,7 @@ const scrollToTop = () => {
       <HomeView v-if="store.view === 'home'" @search="searchOpen=true" />
       <MoreView v-else-if="store.view === 'more'" />
       <ReportCenterView v-else-if="store.view === 'dashboard'" />
+      <ProductFundView v-else-if="store.view === 'product-fund'" />
       <PromoView v-else-if="store.view === 'promo'" />
       <HerbalifePromo v-else-if="store.view === 'herbalife'" /> 
       <ClientsView v-else-if="store.view === 'clients'" :current-user-email="session?.user?.email || ''" />
@@ -404,7 +408,7 @@ const scrollToTop = () => {
       <button type="button" class="nav-item" :class="{active: store.view==='clients'}" @click="go('clients')"><BzIcon name="users"/><span>客戶</span></button>
       <button type="button" class="nav-item" :class="{active: ['inventory','products'].includes(store.view)}" @click="go('inventory')"><BzIcon name="box"/><span>庫存</span></button>
       <button type="button" class="nav-item" :class="{active: store.view==='dashboard'}" @click="go('dashboard')"><BzIcon name="chart"/><span>報表</span></button>
-      <button type="button" class="nav-item" :class="{active: ['more','promo','herbalife','movement','retail','settings','accounting','history'].includes(store.view)}" @click="go('more')"><BzIcon name="more"/><span>更多</span></button>
+      <button type="button" class="nav-item" :class="{active: ['more','promo','herbalife','movement','retail','settings','accounting','history','product-fund'].includes(store.view)}" @click="go('more')"><BzIcon name="more"/><span>更多</span></button>
     </nav>
     <button v-if="!['home','dashboard','clients'].includes(store.view)" type="button" class="bz-quick-trigger" aria-label="快速新增" :aria-expanded="quickOpen" @click="quickOpen=!quickOpen">{{ quickOpen ? '×' : '+' }}</button>
     <div v-if="quickOpen" class="bz-quick-backdrop" @click.self="quickOpen=false">

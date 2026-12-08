@@ -279,6 +279,7 @@ function exportToExcel() {
     
    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
       <h2 class="page-title" style="margin-bottom: 0;">宣傳成效追蹤</h2>
+      <button type="button" class="btn-primary" @click="store.pendingQuickEntry={kind:'marketing-months'};store.view='product-fund'">每月宣傳費與查詢 ›</button>
       <div style="display: flex; align-items: center; gap: 10px;">
         <input type="month" v-model="filterMonth" class="mod-inp" style="padding: 8px 12px; font-size: 14px; width: 140px; border-color: #10b981; color: #1e293b; font-weight: 800;">
         <button class="btn-export" @click="exportToExcel">📥 匯出報表</button>

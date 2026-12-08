@@ -1,5 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useProductFundStore } from '../stores/productFundStore'
+import { withProductFundCash } from '../productFundMath'
 import { useMainStore } from '../stores/mainStore'
 import { calculateReport, calculateTrialFunnel, reportPeriod } from '../reportMath'
 import { recordedCost, reportDetailRows, reportDetailTotal, filterReportDetailRows, reportItemSummary } from '../reportDetails'
@@ -8,6 +10,8 @@ import { downloadOwnedTransactionsBackup } from '../transactionsBackup'
 import { candidatePaidTrials, planTrialCorrection, trialCorrectionRecord, sameTrialSource } from '../trialCorrection'
 
 const store = useMainStore()
+const fund = useProductFundStore()
+onMounted(() => fund.load(true))
 const periodType = ref('month')
 const branch = ref('全部分店')
 const customStart = ref('')
@@ -30,9 +34,9 @@ const correctionPlan = computed(() => {
 const period = computed(() => reportPeriod(periodType.value, new Date(), customStart.value, customEnd.value))
 const validPeriod = computed(() => periodType.value !== 'custom' ||
   Boolean(customStart.value && customEnd.value && customStart.value <= customEnd.value))
-const report = computed(() => validPeriod.value ? calculateReport(store.transactions, period.value, branch.value) : null)
+const report = computed(() => validPeriod.value ? calculateReport(withProductFundCash(store.transactions, fund.entries), period.value, branch.value) : null)
 const funnel = computed(() => validPeriod.value ? calculateTrialFunnel(store.clients, period.value, branch.value) : null)
-const complete = computed(() => !store.hasMoreTxn && !store.isFetchingMore && !store.transactionsLoadError && !store.clientsLoadError && !store.isSyncing)
+const complete = computed(() => !store.hasMoreTxn && !store.isFetchingMore && !store.transactionsLoadError && !store.clientsLoadError && !store.isSyncing && fund.loaded && !fund.loading && !fund.error)
 const rowsToShow = computed(() => {
   const all = (report.value?.rows || []).filter(row => !showReviewOnly.value || row.profitNeedsReview || row.dateNeedsReview)
   return showAllRows.value ? all : all.slice(0, 12)
@@ -116,6 +120,7 @@ async function refresh() {
   try {
     await store.syncAll()
     await store.loadAllTransactions()
+    await fund.load(true)
   } finally { refreshing.value = false }
 }
 
@@ -233,6 +238,9 @@ function exportCsv() {
           <button type="button" :disabled="!complete || !validPeriod" @click="exportCsv">匯出明細</button></div>
       </div>
     </header>
+
+    <div class="report-alert"><button type="button" @click="store.view='product-fund'">產品預留／補貨及每月宣傳 ›</button><span>補貨列入現金支出，唔會重扣套票利潤。</span></div>
+    <div v-if="fund.error" class="report-alert amber" role="alert">產品補貨紀錄讀取失敗：{{ fund.error }}。現金支出可能未齊，請重新讀取。</div>
 
     <div v-if="!validPeriod" class="report-alert">請選擇有效嘅開始同結束日期。</div>
     <template v-else>

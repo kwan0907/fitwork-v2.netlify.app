@@ -6,8 +6,13 @@ import BaseModal from '../components/BaseModal.vue'
 import { hkCalendarDate } from '../homeTasks'
 import { incomeAccountingValues } from '../accountingEntry'
 import { hongKongCheckoutTimestamp } from '../retailLedger'
+import { useProductFundStore } from '../stores/productFundStore'
+import { withProductFundCash } from '../productFundMath'
 
 const store = useMainStore()
+const fund = useProductFundStore()
+const cashTransactions = computed(() => withProductFundCash(store.transactions, fund.entries))
+onMounted(() => fund.load(true))
 
 // ==========================================
 // 🛡️ 終極防護大絕招：字串絕對隔離法
@@ -78,7 +83,7 @@ onUnmounted(() => {
 // 自動抓取資料庫內所有出現過的月份 (由新到舊排序)
 const availableMonths = computed(() => {
   const months = new Set()
-  store.transactions.forEach(t => {
+  cashTransactions.value.forEach(t => {
     if (t?.created_at) {
       months.add(transactionDay(t).slice(0, 7))
     }
@@ -127,6 +132,7 @@ function consumeNavigation() {
     openExpForm()
     expForm.value.type = quick.type === 'income' ? 'income' : 'expense'
     expForm.value.category = expForm.value.type === 'income' ? '其他收入' : (quick.date ? '其他支出' : '廣告費用')
+    if (expForm.value.type === 'expense' && expCategories.includes(quick.category)) expForm.value.category = quick.category
     if (/^20\d{2}-\d{2}-\d{2}$/.test(quick.date || '')) {
       expForm.value.date = quick.date
       expForm.value.backfill = true
@@ -148,6 +154,7 @@ watch(() => store.pendingQuickEntry, consumeNavigation)
 watch(() => store.pendingSearch, consumeNavigation)
 
 function openEditTransaction(t) {
+  if (t?.productFundEntryId) { store.view = 'product-fund'; return }
   editingTxn.value = t?.id
 
   let extractedClient = t?.client_name || ''
@@ -208,7 +215,7 @@ const getDisplayData = (t) => {
 // 自動抓取資料庫內所有出現過的分類，並依照「使用頻率」從多到少排序
 const uniqueCategories = computed(() => {
   const counts = {}
-  store.transactions.forEach(t => {
+  cashTransactions.value.forEach(t => {
     if (t?.category) counts[t.category] = (counts[t.category] || 0) + 1
   })
   const sortedCats = Object.keys(counts).sort((a, b) => counts[b] - counts[a])
@@ -221,8 +228,8 @@ const groupedTxns = computed(() => {
   
   // 1. 根據選擇的分類過濾
   let filteredList = activeCategory.value === '全部' 
-    ? store.transactions 
-    : store.transactions.filter(t => t?.category === activeCategory.value)
+    ? cashTransactions.value
+    : cashTransactions.value.filter(t => t?.category === activeCategory.value)
 
 // 2. 🟢 根據選擇的月份過濾
   if (filterMonth.value !== 'all') {
@@ -667,6 +674,7 @@ function exportMovement() {
           <button class="btn-primary" style="padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap !important; flex-shrink: 0 !important;" @click="openExpForm">+ 新增收支</button>
         </div>
       </div>
+      <div style="margin:8px 0;font-size:12px;color:#826b55;"><button type="button" @click="store.view='product-fund'">產品補貨／每月宣傳紀錄 ›</button><span v-if="fund.error" role="alert"> 補貨紀錄未讀齊：{{ fund.error }}</span></div>
       <div v-if="store.hasMoreTxn" style="text-align: center; margin: 5px 0 10px 0;">
         <button @click="store.loadMoreTransactions()" :disabled="store.isFetchingMore" style="background: #eef2ff; color: #4f46e2; border: 1.5px solid #c7d2fe; padding: 6px 16px; border-radius: 10px; font-weight: 800; cursor: pointer; transition: 0.2s; font-size: 12px;">
           {{ store.isFetchingMore ? '🔄 正在拿取中...' : '📜 載入舊紀錄' }}
@@ -753,10 +761,11 @@ function exportMovement() {
             <div class="t-amt" :class="getTxnAmountClass(t)">
               {{ formatTxnAmount(t) }}
             </div>
-            <div style="display:flex; flex-direction:column; gap:5px;">
+            <div v-if="!t.productFundEntryId" style="display:flex; flex-direction:column; gap:5px;">
               <button class="icon-btn" @click="openEditTransaction(t)">✏️</button>
               <button class="icon-btn" style="color:#ef4444;" @click="handleDeleteTransaction(t)">🗑️</button>
             </div>
+            <button v-else type="button" class="icon-btn" aria-label="查看補貨紀錄" @click="store.view='product-fund'">↗</button>
           </div>
         </div>
       </div>
