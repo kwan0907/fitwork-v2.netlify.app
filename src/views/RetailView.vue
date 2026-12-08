@@ -5,6 +5,9 @@ import { supabase } from '../supabase'
 import BaseModal from '../components/BaseModal.vue'
 import { hongKongCheckoutTimestamp, retailCheckoutAmounts } from '../retailLedger'
 import { matchRetailProducts, normalizeProductAlias, parseRetailOrderPaste, productSku, readProductAliases, rememberProductAliases } from '../retailPaste'
+import { useFormDraft } from '../useFormDraft'
+import FormDraftNotice from '../components/FormDraftNotice.vue'
+import { retailDraftItems, restoreRetailDraftItems } from '../formDrafts'
 
 const props = defineProps({ accountId: { type: String, default: '' } })
 const store = useMainStore()
@@ -28,6 +31,7 @@ const checkoutDate = ref(getLocalHKDate())
 const showClearConfirm = ref(false)
 const lastCartChange = ref(null)
 const quickProductQuery = ref('')
+const quickAddOpen = ref(false)
 const editingPriceIndex = ref(null)
 const priceDraft = ref('')
 const priceError = ref('')
@@ -569,7 +573,7 @@ const missingTierPriceItems = computed(() => cart.value.filter(item => !item.isC
 const checkoutSaving = ref(false)
 
 async function finalizeCheckout(payeeName) {
-  if (checkoutSaving.value) return
+  if (checkoutSaving.value || checkoutDraft.locked) return
   checkoutSaving.value = true
   try {
     await commitCheckout(payeeName)
@@ -583,6 +587,7 @@ async function finalizeCheckout(payeeName) {
 async function commitCheckout(payeeName) {
   if (!selectedClient.value && !searchClient.value) return alert('請在上方先選擇紀錄對象！')
   if (!cart.value.length) return alert('請先選擇產品。')
+  if (cart.value.some(item=>item.draftUnavailable)) return alert('草稿有產品或口味未能配對現時資料，請移除該項再重新加入，未有提交帳目。')
   if (missingTierPriceItems.value.length) return alert(`以下產品未填「${selectedTier.value}」售價：${missingTierPriceItems.value.join('、')}。請先逐件按「改價」輸入實收價，或者喺產品管理補價。`)
   if (ledgerAmounts.value.missingCostItems.length) return alert(`以下產品未填成本：${ledgerAmounts.value.missingCostItems.join('、')}。請先喺產品管理補成本，再結帳，避免利潤入錯帳。`)
   
@@ -610,6 +615,7 @@ async function commitCheckout(payeeName) {
   if (checkoutAmounts.amount <= 0) return alert('售價必須大於 0，請核對購物車。')
 
   // 1. 寫入流水帳
+  checkoutDraft.submitted()
   const { error: txnError } = await supabase.from('transactions').insert([{
     type: 'income', 
     category: '零售收入', 
@@ -629,6 +635,7 @@ async function commitCheckout(payeeName) {
   }])
 
   if (txnError) return alert('結帳失敗: ' + txnError.message)
+  checkoutDraft.submitted(true)
 
   // 2. 🟢 精準扣庫存
   let stockDeductions = []
@@ -678,14 +685,44 @@ async function commitCheckout(payeeName) {
   if (completedDraft) completedDraft.status = 'saved'
   activePasteOrderId.value = null
   cart.value = []; selectedClient.value = null; searchClient.value = ''; showCheckoutModal.value = false; lastCartChange.value = null
+  if (checkoutDraft.complete()) checkoutDraft.startNew()
   await store.syncAll() 
   if (completedDraft) showPasteModal.value = true
 }
+
+const checkoutDraft = useFormDraft({
+  account:()=>props.accountId,kind:'retail',
+  snapshot:()=>({ cart:retailDraftItems(cart.value), clientId:selectedClient.value?.id || null, searchClient:searchClient.value,
+    branch:selectedBranch.value,tier:selectedTier.value,date:checkoutDate.value,pasteText:pasteText.value,pasteMonth:pasteMonth.value,
+    pasteOrders:pasteOrders.value,activePasteOrderId:activePasteOrderId.value }),
+  meaningful:data=>Boolean(data.cart.length || data.searchClient.trim() || (data.pasteText.trim() && (!data.pasteOrders.length || data.pasteOrders.some(row=>row.status!=='saved')))),
+  title:data=>`${data.searchClient || '產品交易'} · ${data.cart.length} 款 · ${data.date}`
+})
+async function restoreCheckoutDraft(record) {
+  if (checkoutSaving.value) return
+  await checkoutDraft.restore(record,async data=>{
+    if (store.isSyncing) throw new Error('產品資料仍在讀取，請稍後再恢復草稿。')
+    const restored=restoreRetailDraftItems(data.cart,store.products,marathonCombos,shakeFlavors,aloeFlavors)
+    const client=store.clients.find(row=>String(row.id)===String(data.clientId)) || null
+    if (data.clientId && !client) throw new Error('草稿客戶未能配對，請先核對客戶資料；原草稿仍然保留。')
+    cart.value=restored
+    selectedClient.value=client
+    searchClient.value=selectedClient.value?.name || String(data.searchClient || '')
+    if (['觀塘店','中環店','佐敦店'].includes(data.branch)) selectedBranch.value=data.branch
+    if (Object.hasOwn(tierMapping,data.tier)) selectedTier.value=data.tier
+    if (/^\d{4}-\d{2}-\d{2}$/.test(data.date)) checkoutDate.value=data.date
+    pasteText.value=String(data.pasteText || '');pasteMonth.value=data.pasteMonth || getLocalHKDate().slice(0,7)
+    pasteOrders.value=Array.isArray(data.pasteOrders)?data.pasteOrders:[];activePasteOrderId.value=data.activePasteOrderId || null
+    lastCartChange.value=null;showCheckoutModal.value=Boolean(restored.length)
+  })
+}
+function reviewCheckoutDraft(){store.view='accounting'}
 </script>
 
 <template>
   <div class="page" style="padding-bottom: 240px;">
     <h2 class="page-title">零售商品收銀</h2>
+    <FormDraftNotice v-if="!showCheckoutModal" :draft="checkoutDraft" @restore="restoreCheckoutDraft" @review="reviewCheckoutDraft" />
 
     <div class="glass-card top-card">
       <div class="form-item">
@@ -784,6 +821,8 @@ async function commitCheckout(payeeName) {
 
   <BaseModal :show="showCheckoutModal" title="結帳確認" @close="showCheckoutModal = false">
       <div class="checkout-scroll-area">
+        <FormDraftNotice :draft="checkoutDraft" @restore="restoreCheckoutDraft" @review="reviewCheckoutDraft" />
+        <p v-if="checkoutDraft.notice && !checkoutDraft.locked" class="cart-profit-note">草稿商品會使用現時產品價錢及成本；手動改價會保留，請核對後結帳。</p>
         <div class="summary-box" style="margin-bottom: 20px; border-color: #4f46e2; background: #f5f3ff;">
           <div class="s-row">
             <span style="color:#4f46e2; font-weight:800;">📅 購買日期</span>
@@ -792,7 +831,8 @@ async function commitCheckout(payeeName) {
         </div>
 
         <section class="checkout-quick-add" aria-label="快速加入商品">
-          <div class="checkout-quick-head"><strong>⚡ 快速加貨</strong><small>唔使離開結帳畫面</small></div>
+          <button type="button" class="checkout-quick-head" :aria-expanded="quickAddOpen" aria-controls="checkout-quick-body" @click="quickAddOpen=!quickAddOpen"><strong>⚡ 快速加貨</strong><span>{{ quickAddOpen?'收起':'展開加貨' }} <span aria-hidden="true">{{ quickAddOpen?'⌃':'⌄' }}</span></span></button>
+          <div v-show="quickAddOpen" id="checkout-quick-body" class="checkout-quick-body">
           <input v-model="quickProductQuery" type="search" placeholder="搜尋產品名稱或編號，按 Enter 加入" aria-label="搜尋產品快速加入" :disabled="checkoutSaving" @keydown.enter.prevent="quickAddFirstProduct">
           <div v-if="quickProductResults.length" class="checkout-quick-results">
             <button v-for="product in quickProductResults" :key="product.id" type="button" :disabled="checkoutSaving" @click="quickAddProduct(product)">
@@ -800,6 +840,7 @@ async function commitCheckout(payeeName) {
             </button>
           </div>
           <p v-else class="checkout-quick-empty">搵唔到產品，試吓其他名稱。</p>
+          </div>
         </section>
 
         <div class="cart-header-row">
@@ -860,7 +901,7 @@ async function commitCheckout(payeeName) {
           <p v-if="activePastedOrder" class="pasted-payee-note">表格標示由「{{ activePastedOrder.payee || '未填' }}」收錢；請核對後揀啱收款人。</p>
           <p class="confirm-label">💳 選擇收款人完成結帳</p>
           <div class="payee-buttons">
-            <button v-for="(payee, index) in payees" :key="payee" class="payee-btn" :class="'style-' + (index % 2)" :disabled="checkoutSaving || missingTierPriceItems.length > 0 || ledgerAmounts.missingCostItems.length > 0" @click="finalizeCheckout(payee)">
+            <button v-for="(payee, index) in payees" :key="payee" class="payee-btn" :class="'style-' + (index % 2)" :disabled="checkoutSaving || checkoutDraft.locked || missingTierPriceItems.length > 0 || ledgerAmounts.missingCostItems.length > 0" @click="finalizeCheckout(payee)">
               ✅ {{ payee }} 收款
             </button>
           </div>
@@ -1106,9 +1147,11 @@ async function commitCheckout(payeeName) {
 .cart-profit-note { margin: 12px 0 0; color: #7b6d62; font-size: 11px; line-height: 1.45; }
 .cart-price-warning { margin: 12px 0 0; padding: 10px; border-radius: 10px; background: #fff0e8; color: #a34831; font-size: 12px; line-height: 1.45; font-weight: 800; }
 .checkout-quick-add { margin-bottom: 18px; padding: 14px; border: 1px solid #e9d8c9; border-radius: 16px; background: #fffcf7; }
-.checkout-quick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; color: #714b38; }
+.checkout-quick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width:100%;min-height:44px;padding:0;border:0;background:transparent;text-align:left;color: #714b38;cursor:pointer;font:inherit; }
+.checkout-quick-head>span{font-size:12px;color:#9b7158;font-weight:700;white-space:nowrap}
+.checkout-quick-body{padding-top:9px}
 .checkout-quick-head small { color: #938173; font-size: 11px; }
-.checkout-quick-add > input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d9c5b6; border-radius: 11px; background: #fff; color: #3c2f27; font-size: 16px; }
+.checkout-quick-body > input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d9c5b6; border-radius: 11px; background: #fff; color: #3c2f27; font-size: 16px; }
 .checkout-quick-results { display: grid; gap: 6px; max-height: 186px; overflow-y: auto; margin-top: 9px; }
 .checkout-quick-results button { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 7px 9px; border: 1px solid #f0e4da; border-radius: 10px; background: #fff; color: #3c2f27; text-align: left; font-size: 13px; font-weight: 800; }
 .checkout-quick-results button span { flex: 1; min-width: 0; }

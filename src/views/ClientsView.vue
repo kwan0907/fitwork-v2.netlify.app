@@ -1,5 +1,7 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { useFormDraft } from '../useFormDraft'
+import FormDraftNotice from '../components/FormDraftNotice.vue'
 import { useMainStore } from '../stores/mainStore'
 import { supabase, isReadOnlyPreview } from '../supabase'
 import { DEFAULT_MOVEMENT_PACKAGES, loadMovementPackages, calculateMovementPackage } from '../movementPackages'
@@ -17,7 +19,7 @@ import { groupClientTransactions } from '../clientTimeline'
 import { writeTrialProfitAdjustment } from '../trialProfitLedger'
 
 const store = useMainStore()
-const props = defineProps({ currentUserEmail: { type: String, default: '' } })
+const props = defineProps({ accountId:{type:String,default:''}, currentUserEmail: { type: String, default: '' } })
 const canViewMonitor = computed(() => monitorEmailAllowed(props.currentUserEmail))
 
 const showAddModal = ref(false)
@@ -653,6 +655,7 @@ function handleActionRetail() {
 }
 
 function openAddModal(seed = '') {
+    addClientDraft.startNew()
     newClient.value = { ...defaultNewClient, branch: savedBranch(), handled_by: store.currentUser || 'kwan' }
     const text = typeof seed === 'string' ? seed.trim().slice(0, 80) : ''
     if (/^[+()\d\s-]{4,20}$/.test(text)) newClient.value.phone = text.replace(/\D/g, '')
@@ -691,8 +694,8 @@ async function readOwnedClientIndex(ownerEmail) {
   throw new Error('客戶資料太多，未能完整檢查重複。')
 }
 
-async function handleAddClient() {
-  if (addingClient.value) return
+async function handleAddClient(continueAdding = false) {
+  if (addingClient.value || addClientDraft.locked) return
   if (!newClient.value.name) return alert('請填寫姓名')
   if (isReadOnlyPreview) return alert('預覽版只供查看，新增客戶要喺正式版操作。')
   addingClient.value = true
@@ -742,8 +745,10 @@ async function handleAddClient() {
     if (!dataToInsert.join_date) dataToInsert.join_date = null
     dataToInsert.trial_date = dataToInsert.trial_date ? dataToInsert.trial_date.slice(0, 16) : null
 
+    addClientDraft.submitted()
     const { data: created, error: createError } = await supabase.from('clients').insert([dataToInsert]).select('id').single()
     if (createError || !created?.id) throw new Error(createError?.message || '未能核實新增客戶結果，請先搜尋客戶列表。')
+    addClientDraft.submitted(true)
     try { localStorage.setItem('bz_last_branch', dataToInsert.branch) } catch { /* optional preference */ }
 
     const hkYMD = getLocalHKDate()
@@ -783,10 +788,17 @@ async function handleAddClient() {
 
     await store.syncAll()
     showAddModal.value = false
+    addClientDraft.complete()
     const message = warnings.length
       ? `客戶已新增，但${warnings.join('；')}。請到帳目核對並補記；唔好再新增同一位客戶。`
       : autoChargeTrial.value ? '✅ 客戶同 $98 試堂收入已記錄。' : '✅ 客戶已新增。'
     setTimeout(() => alert(message), 100)
+    if (continueAdding && !warnings.length) {
+      openAddModal()
+      newClient.value.branch=dataToInsert.branch
+      newClient.value.source=dataToInsert.source
+      newClient.value.handled_by=dataToInsert.handled_by
+    }
   } catch (error) {
     alert(`未能完成新增：${error.message}。如網絡中斷，請先搜尋客戶列表，避免重複新增。`)
   } finally {
@@ -977,6 +989,28 @@ async function handleImport(e) {
     e.target.value = ''
   }
 }
+const addClientDraft=useFormDraft({
+  account:()=>props.accountId || props.currentUserEmail,kind:'client',
+  snapshot:()=>({client:{...newClient.value},smartInput:smartInput.value,consumeMyGift:consumeMyGift.value,autoChargeTrial:autoChargeTrial.value,selectedCourse:selectedCourse.value,scheduleDate:scheduleDate.value}),
+  meaningful:data=>Boolean(data.client.name || data.client.phone || data.client.remark || data.client.trial_date || data.smartInput),
+  title:data=>`${data.client.name || data.client.phone || '新增客戶'} · ${data.client.branch || ''}`
+})
+async function restoreAddClientDraft(record){
+  if (addingClient.value) return
+  await addClientDraft.restore(record,async data=>{
+    if (!data.client || typeof data.client!=='object') throw new Error('客戶草稿格式無效，原草稿仍然保留。')
+    selectedCourse.value=null
+    newClient.value={...defaultNewClient,...Object.fromEntries(Object.keys(defaultNewClient).filter(key=>data.client[key]===null || ['string','number','boolean'].includes(typeof data.client[key])).map(key=>[key,data.client[key]]))}
+    if (!branches.includes(newClient.value.branch)) newClient.value.branch=savedBranch()
+    smartInput.value=String(data.smartInput || '');consumeMyGift.value=Boolean(data.consumeMyGift);autoChargeTrial.value=Boolean(data.autoChargeTrial)
+    scheduleDate.value=data.scheduleDate || getLocalHKDate();scheduleOpened.value=false;scheduleRows.value=[];scheduleError.value=''
+    showMoreNewClient.value=true;showAddModal.value=true
+    await nextTick()
+    const course=data.selectedCourse
+    if (course && course.branch===newClient.value.branch && `${course.date}T${course.start}`===newClient.value.trial_date) selectedCourse.value=course
+  })
+}
+function reviewAddClientDraft(){showAddModal.value=false;clientSearch.value=newClient.value.name || newClient.value.phone || '';filterStatus.value='';filterBranch.value=''}
 </script>
 
 <template>
@@ -1193,6 +1227,7 @@ async function handleImport(e) {
       <div class="center-modal bz-client-form">
         <div class="m-header"><span>新增客戶<small>先記低，其他資料可以稍後補</small></span><button class="close-x" type="button" aria-label="關閉" @click="showAddModal=false">✕</button></div>
         <div class="bz-client-form-body">
+          <FormDraftNotice :draft="addClientDraft" @restore="restoreAddClientDraft" @review="reviewAddClientDraft" />
           <details class="bz-smart-paste" open><summary>快速配對姓名、電話</summary><div class="bz-smart-row"><input v-model="smartInput" class="modern-inp" aria-label="快速配對資料" placeholder="貼入姓名、電話或日期" @keyup.enter="handleSmartPaste"><button type="button" @click="handleSmartPaste">配對</button></div></details>
           <div class="bz-client-status" role="group" aria-label="客戶類型">
             <button type="button" :class="{active:newClient.status==='prospect'}" @click="newClient.status='prospect'">準備試堂</button>
@@ -1232,7 +1267,7 @@ async function handleImport(e) {
             <div v-if="newClient.is_vip" class="f-item"><label>VIP 等級</label><select v-model="newClient.vip_tier" class="modern-select"><option value="銅級(88折)">銅級 (88折)</option><option value="銀級(75折)">銀級 (75折)</option><option value="金級(65折)">金級 (65折)</option><option value="直接58折">直接58折</option><option value="領班(半折)">領班(半折)</option></select></div>
           </details>
         </div>
-        <div class="sticky-action-row"><button type="button" class="btn-confirm" :disabled="isReadOnlyPreview || checkingCourse || addingClient" @click="handleAddClient">{{ isReadOnlyPreview ? '預覽版只供查看' : checkingCourse ? '核對課堂中…' : addingClient ? '儲存中…' : '儲存客戶' }}</button></div>
+        <div class="sticky-action-row"><button type="button" class="btn-confirm" :disabled="isReadOnlyPreview || checkingCourse || addingClient || addClientDraft.locked" @click="handleAddClient()">{{ isReadOnlyPreview ? '預覽版只供查看' : checkingCourse ? '核對課堂中…' : addingClient ? '儲存中…' : '儲存客戶' }}</button><button type="button" class="btn-confirm draft-save-next" :disabled="isReadOnlyPreview || checkingCourse || addingClient || addClientDraft.locked" @click="handleAddClient(true)">儲存並新增下一位</button></div>
       </div>
     </div>
 

@@ -393,8 +393,8 @@ const scrollToTop = () => {
       <ProductFundView v-else-if="store.view === 'product-fund'" />
       <PromoView v-else-if="store.view === 'promo'" />
       <HerbalifePromo v-else-if="store.view === 'herbalife'" /> 
-      <ClientsView v-else-if="store.view === 'clients'" :current-user-email="session?.user?.email || ''" />
-      <MovementView v-else-if="store.view === 'movement'" />
+      <ClientsView v-else-if="store.view === 'clients'" :account-id="session?.user?.id || ''" :current-user-email="session?.user?.email || ''" />
+      <MovementView v-else-if="store.view === 'movement'" :account-id="session?.user?.id || ''" />
       <RetailView v-else-if="store.view === 'retail'" :account-id="session?.user?.id || ''" />
       <InventoryView v-else-if="store.view === 'inventory'" />
       <ProductsView v-else-if="store.view === 'products'" />
