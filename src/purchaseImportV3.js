@@ -1,4 +1,5 @@
-import { supabase } from './supabase'
+import { supabase, isReadOnlyPreview } from './supabase'
+import { classifyPurchaseRefunds, purchaseSourceNumber, purchaseRefundBlocked } from './purchaseImportRefunds'
 import {
   calculateMovementPackage,
   findPackageByKeywords,
@@ -136,6 +137,7 @@ export function installPurchaseImportV3(store) {
   let currentRows = []
   let existingTxns = []
   let authUser = null
+  let draftText = ''
   let observer = null
   let unsubscribe = null
 
@@ -183,7 +185,12 @@ export function installPurchaseImportV3(store) {
       item: headerIndex(headers, ['名稱', '商品名稱', '項目', '產品名稱']),
       branchA: headerIndex(headers, ['店別', '分店']),
       branchB: headerIndex(headers, ['銷售門市', '門市']),
-      referrer: headerIndex(headers, ['介紹人'])
+      referrer: headerIndex(headers, ['介紹人']),
+      sourceSubtotal: headerIndex(headers, ['小計', '總額', '總金額', 'subtotal', 'amount']),
+      sourcePrice: headerIndex(headers, ['單價', 'unit price']),
+      sourceQuantity: headerIndex(headers, ['數量', 'quantity', 'qty']),
+      sourceAccount: headerIndex(headers, ['銷售科目', '銷售類型', '交易類型', '銷售種類']),
+      sourceItemCode: headerIndex(headers, ['品號', '產品編號', '商品編號', 'sku'])
     }
     if (idx.date < 0 || (idx.phone < 0 && idx.name < 0)) return []
 
@@ -198,6 +205,11 @@ export function installPurchaseImportV3(store) {
         date: normalizeDate(pick(idx.date)),
         coach: pick(idx.coach),
         rawItem,
+        sourceAmount: purchaseSourceNumber(pick(idx.sourceSubtotal) || pick(idx.sourcePrice)),
+        sourceQuantity: purchaseSourceNumber(pick(idx.sourceQuantity)),
+        sourceAccount: pick(idx.sourceAccount),
+        sourceItemCode: pick(idx.sourceItemCode),
+        sourceDateTime: pick(idx.date),
         rawBranch: `${pick(idx.branchA)} ${pick(idx.branchB)}`.trim(),
         referrer: pick(idx.referrer),
         packageKey: detectPackageKey(rawItem),
@@ -257,7 +269,17 @@ export function installPurchaseImportV3(store) {
     }
   }
 
-  const closeModal = () => document.getElementById(MODAL_ID)?.remove()
+  const closeModal = () => {
+    const root = document.getElementById(MODAL_ID)
+    if (root) draftText = root.querySelector('#purchase-import-text')?.value || ''
+    root?.remove()
+  }
+
+  const openPackageSettings = () => {
+    closeModal()
+    store.pendingQuickEntry = { kind: 'package-settings' }
+    store.view = 'settings'
+  }
 
   const openModal = () => {
     closeModal()
@@ -269,14 +291,15 @@ export function installPurchaseImportV3(store) {
     root.innerHTML = `
       <div class="purchase-import-panel" role="dialog" aria-modal="true" aria-label="快速匯入購買紀錄">
         <div class="purchase-import-head">
-          <div><strong>🧾 快速匯入購買紀錄</strong><small>Excel 直接複製整個表格貼上最快；金額欄會忽略。套票設定會由「設定」即時同步。</small></div>
+          <div><strong>🧾 快速匯入購買紀錄</strong><small>Excel 直接複製整個表格貼上最快；正負金額只用來配對退款；入帳價格跟項目設定。</small></div>
           <button type="button" class="purchase-import-close" aria-label="關閉">×</button>
         </div>
         <div class="purchase-import-body">
           <div id="purchase-import-input-step">
-            <div class="purchase-import-tip">系統會讀取客戶、電話、銷售日期、教練、項目、店別；項目價格／成本／利潤／有效期會直接使用「設定 → 運動套票設定」。</div>
+            <div class="purchase-import-tip">系統會讀取客戶、電話、銷售日期、教練、項目、店別；同客戶、同門店、同項目及相同金額的銷售與退款會成對排除。項目價格／成本／利潤／有效期使用「項目與價錢設定」。</div>
             <textarea id="purchase-import-text" class="purchase-import-textarea" placeholder="在 Excel 選取包含標題的一整段資料 → 複製 → 在這裡貼上"></textarea>
             <div class="purchase-import-actions">
+              <button type="button" class="purchase-import-secondary" data-import-settings>項目與價錢設定</button>
               <label class="purchase-import-file-btn">讀取 CSV / TSV<input id="purchase-import-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden></label>
               <button type="button" class="purchase-import-primary" id="purchase-import-analyze">分析及檢查重複</button>
             </div>
@@ -285,6 +308,8 @@ export function installPurchaseImportV3(store) {
         </div>
       </div>`
     document.body.appendChild(root)
+    root.querySelector('#purchase-import-text').value = draftText
+    root.querySelector('[data-import-settings]').addEventListener('click', openPackageSettings)
     root.querySelector('.purchase-import-close').addEventListener('click', closeModal)
     root.addEventListener('click', e => { if (e.target === root) closeModal() })
     root.querySelector('#purchase-import-analyze').addEventListener('click', analyzeInput)
@@ -344,11 +369,19 @@ export function installPurchaseImportV3(store) {
   }
 
   function reclassifyRows() {
+    currentRows = classifyPurchaseRefunds(currentRows)
     const ordered = [...currentRows].sort((a, b) => a.date.localeCompare(b.date) || a.rowNumber - b.rowNumber)
     const seenFilePurchase = new Set()
     const seenExactFile = new Set()
 
     for (const row of ordered) {
+      if (purchaseRefundBlocked(row)) {
+        row.selected = false
+        row.duplicate = 'none'
+        row.duplicateMessage = ''
+        row.isNewCustomer = row.isRenewal = row.purchaseTypeUnknown = false
+        continue
+      }
       const identity = rowIdentityKey(row)
       const pkg = getPackage(row.packageKey)
       const realPurchase = isRealPackagePurchase(row)
@@ -395,7 +428,10 @@ export function installPurchaseImportV3(store) {
     review.hidden = false
 
     const duplicates = currentRows.filter(r => r.duplicate !== 'none').length
-    const interns = currentRows.filter(r => isInternCoach(r.coach)).length
+    const cancelled = currentRows.filter(r => r.refundStatus === 'cancelled').length
+    const refundReview = currentRows.filter(r => purchaseRefundBlocked(r) && r.refundStatus !== 'cancelled').length
+    const missingItems = currentRows.filter(r => !purchaseRefundBlocked(r) && !getPackage(r.packageKey)).length
+    const interns = currentRows.filter(r => !purchaseRefundBlocked(r) && isInternCoach(r.coach)).length
     const newClients = currentRows.filter(r => r.isNewCustomer).length
 
     review.innerHTML = `
@@ -403,9 +439,13 @@ export function installPurchaseImportV3(store) {
       <div class="purchase-import-summary">
         <span>共 <b>${currentRows.length}</b> 筆</span>
         <span class="ok">新客／首次購買 <b>${newClients}</b></span>
+        <span class="muted">退款已抵銷 <b>${cancelled / 2}</b> 對／${cancelled} 行</span>
+        <span class="danger">退款待核對 <b>${refundReview}</b> 行</span>
+        <span class="danger">未識別項目 <b>${missingItems}</b> 行</span>
         <span class="warn">疑似重複 <b>${duplicates}</b></span>
         <span class="intern">實習教練30% <b>${interns}</b></span>
       </div>
+      <div class="purchase-import-refund-note">已抵銷及退款待核對行不會建立客戶、交易或增加套票數量；原有已入帳交易不會自動刪除。<button type="button" class="purchase-import-secondary" data-import-settings>項目與價錢設定</button></div>
       <div class="purchase-import-bulk">
         <label>地區</label>
         <select id="purchase-import-bulk-branch"><option value="">系統識別</option>${BRANCHES.map(b => `<option value="${b}">${b}</option>`).join('')}</select>
@@ -427,6 +467,7 @@ export function installPurchaseImportV3(store) {
         </div>
       </div>`
 
+    review.querySelector('[data-import-settings]').addEventListener('click', openPackageSettings)
     review.querySelector('#purchase-import-back').addEventListener('click', () => {
       review.hidden = true
       inputStep.hidden = false
@@ -439,19 +480,19 @@ export function installPurchaseImportV3(store) {
     })
     review.querySelector('#purchase-import-bulk-package').addEventListener('change', e => {
       if (!e.target.value) return
-      currentRows.forEach(row => { row.packageKey = e.target.value })
+      currentRows.forEach(row => { if (!purchaseRefundBlocked(row)) row.packageKey = e.target.value })
       reclassifyRows()
       renderReview()
     })
     review.querySelector('#purchase-import-apply-payee').addEventListener('click', () => {
       const value = String(review.querySelector('#purchase-import-bulk-payee')?.value || '').trim()
       if (!value) return alert('請先選擇或輸入收款人名稱。')
-      currentRows.forEach(row => { row.payee = value })
+      currentRows.forEach(row => { if (!purchaseRefundBlocked(row)) row.payee = value })
       renderReview()
     })
     review.querySelectorAll('[data-import-select]').forEach(input => input.addEventListener('change', e => {
       const row = currentRows.find(r => r.id === e.target.dataset.importSelect)
-      if (row) row.selected = e.target.checked
+      if (row && !purchaseRefundBlocked(row)) row.selected = e.target.checked
       updateSelectionCount()
     }))
     review.querySelectorAll('[data-import-package]').forEach(select => select.addEventListener('change', e => {
@@ -474,12 +515,18 @@ export function installPurchaseImportV3(store) {
     const pkg = getPackage(row.packageKey)
     const calc = row.packageKey ? packageCalc(row.packageKey, isInternCoach(row.coach)) : null
     const duplicateClass = row.duplicate === 'exact' ? 'dup-exact' : row.duplicate === 'possible' ? 'dup-possible' : ''
-    const duplicateBadge = row.duplicate === 'exact'
+    const blocked = purchaseRefundBlocked(row)
+    const missingItem = !blocked && !calc
+    const sourceBadge = row.refundStatus === 'cancelled'
+      ? '<span class="purchase-import-badge muted">退款已抵銷・不匯入</span>'
+      : blocked ? '<span class="purchase-import-badge danger">退款待核對・不匯入</span>'
+      : missingItem ? '<span class="purchase-import-badge danger">未識別項目</span>' : ''
+    const duplicateBadge = blocked || missingItem ? '' : row.duplicate === 'exact'
       ? '<span class="purchase-import-badge danger">重複</span>'
       : row.duplicate === 'possible'
         ? '<span class="purchase-import-badge warn">疑似重複</span>'
         : '<span class="purchase-import-badge ok">可匯入</span>'
-    const clientBadge = row.matchedClient
+    const clientBadge = blocked ? '' : row.matchedClient
       ? (row.isNewCustomer ? '<span class="purchase-import-badge new">首次購買・當新客</span>' : row.purchaseTypeUnknown ? '<span class="purchase-import-badge muted">首次記錄／舊客待核對</span>' : '<span class="purchase-import-badge muted">已配對客戶</span>')
       : '<span class="purchase-import-badge new">會建立新客戶</span>'
     const internBadge = isInternCoach(row.coach) ? '<span class="purchase-import-badge intern">實習教練・利潤30%</span>' : ''
@@ -490,21 +537,23 @@ export function installPurchaseImportV3(store) {
       : '請先選擇項目'
 
     return `
-      <div class="purchase-import-row ${duplicateClass}">
-        <div class="purchase-import-check"><input type="checkbox" data-import-select="${row.id}" ${row.selected ? 'checked' : ''}></div>
+      <div class="purchase-import-row ${duplicateClass} ${missingItem || (blocked && row.refundStatus !== 'cancelled') ? 'needs-attention' : ''} ${row.refundStatus === 'cancelled' ? 'refund-cancelled' : ''}">
+        <div class="purchase-import-check"><input type="checkbox" data-import-select="${row.id}" ${row.selected && !blocked ? 'checked' : ''} ${blocked ? 'disabled' : ''}></div>
         <div class="purchase-import-person">
           <b>${esc(row.name || '未填姓名')}</b>
           <small>${esc(row.phone || '無電話')} · ${esc(row.date)} · ${esc(row.branch)}</small>
-          <div class="purchase-import-badges">${duplicateBadge}${clientBadge}${internBadge}${payeeBadge}</div>
+          <div class="purchase-import-badges">${sourceBadge}${duplicateBadge}${clientBadge}${blocked ? '' : internBadge + payeeBadge}</div>
+          ${row.refundStatus === 'cancelled' ? `<em>與第 ${row.refundPartnerRowNumber} 行互相抵銷，兩行都不匯入。</em>` : blocked ? '<em>未能確認完整抵銷，請核對原單與退款；此行不匯入。</em>' : missingItem ? '<em>請選擇系統項目，或到「項目與價錢設定」新增及設定識別關鍵字。</em>' : ''}
           ${row.duplicateMessage ? `<em>${esc(row.duplicateMessage)}，預設不勾選；你可人工重新勾選。</em>` : ''}
         </div>
         <div class="purchase-import-source">
           <small>Excel 項目</small><b>${esc(row.rawItem || '—')}</b>
           <small>教練：${esc(row.coach || '—')}</small>
+          ${row.sourceAmount !== null ? `<small>Excel 金額：${esc(row.sourceAmount)}${row.sourceAccount ? ` · ${esc(row.sourceAccount)}` : ''}</small>` : ''}
         </div>
         <div class="purchase-import-item">
-          <select data-import-package="${row.id}">${packageOptionsHtml(row.packageKey)}</select>
-          <input class="purchase-import-payee-input" data-import-payee="${row.id}" list="purchase-import-payees" value="${esc(row.payee)}" placeholder="收款人：選擇或手動輸入">
+          <select data-import-package="${row.id}" ${blocked ? 'disabled' : ''}>${packageOptionsHtml(row.packageKey)}</select>
+          <input class="purchase-import-payee-input" data-import-payee="${row.id}" ${blocked ? 'disabled' : ''} list="purchase-import-payees" value="${esc(row.payee)}" placeholder="收款人：選擇或手動輸入">
           <small>${esc(details)}</small>
         </div>
       </div>`
@@ -514,16 +563,20 @@ export function installPurchaseImportV3(store) {
     const root = document.getElementById(MODAL_ID)
     const target = root?.querySelector('#purchase-import-selection-count')
     if (!target) return
-    const selected = currentRows.filter(r => r.selected)
+    const selected = currentRows.filter(r => r.selected && !purchaseRefundBlocked(r))
     const noPackage = selected.filter(r => !r.packageKey).length
     const noPayee = selected.filter(r => !String(r.payee || '').trim()).length
     target.textContent = `已選 ${selected.length} 筆${noPackage ? ` · ${noPackage} 筆未選項目` : ''}${noPayee ? ` · ${noPayee} 筆未填收款人` : ''}`
     const confirm = root.querySelector('#purchase-import-confirm')
-    if (confirm) confirm.disabled = selected.length === 0 || noPackage > 0 || noPayee > 0
+    if (confirm) {
+      confirm.disabled = isReadOnlyPreview || selected.length === 0 || noPackage > 0 || noPayee > 0
+      if (isReadOnlyPreview) confirm.textContent = '預覽版只供核對'
+    }
   }
 
   async function commitImport() {
-    const selectedRows = currentRows.filter(r => r.selected)
+    if (isReadOnlyPreview) return
+    const selectedRows = currentRows.filter(r => r.selected && !purchaseRefundBlocked(r))
     if (!selectedRows.length) return
     if (selectedRows.some(r => !r.packageKey)) return alert('仍有已勾選紀錄未選擇項目。')
     if (selectedRows.some(r => !String(r.payee || '').trim())) return alert('仍有已勾選紀錄未填收款人。')
@@ -664,6 +717,7 @@ export function installPurchaseImportV3(store) {
 
       await store.syncAll()
       closeModal()
+      draftText = ''
       const txErrorText = transactionErrors.length ? `\n\n⚠️ ${transactionErrors.length} 筆未成功寫入：\n${transactionErrors.slice(0, 5).join('\n')}${transactionErrors.length > 5 ? '\n…' : ''}` : ''
       const syncErrorText = clientSyncErrors.length ? `\n\n⚠️ ${clientSyncErrors.length} 位客戶資料需再同步：\n${clientSyncErrors.slice(0, 5).join('\n')}${clientSyncErrors.length > 5 ? '\n…' : ''}` : ''
       alert(`✅ 匯入完成！\n\n成功購買紀錄：${inserted} 筆\n建立新客戶：${newClientCount} 位${txErrorText}${syncErrorText}`)

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { supabase } from '../supabase'
 import { useMainStore } from '../stores/mainStore'
 import { downloadAccountBackup } from '../accountBackup'
@@ -59,6 +59,11 @@ onMounted(async () => {
   if (user) userEmail.value = user.email
   if (store.settings?.payees) payeesInput.value = store.settings.payees.join(', ')
   await refreshPackages()
+  if (store.pendingQuickEntry?.kind === 'package-settings') {
+    store.pendingQuickEntry = null
+    await nextTick()
+    document.getElementById('movement-package-settings')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
 })
 
 async function refreshPackages() {
@@ -166,10 +171,10 @@ async function handleLogout() {
       <button class="btn-save" @click="saveSettings">儲存收款人名單</button>
     </div>
 
-    <div class="card package-settings-card">
+    <div id="movement-package-settings" class="card package-settings-card">
       <div class="package-head">
         <div>
-          <div class="section-title">🏋️ 運動套票設定</div>
+          <div class="section-title">🏋️ 運動套票設定／項目價錢</div>
           <p class="desc">價格、成本、利潤、有效期及優惠規則都儲存在雲端。修改後，運動收銀會自動讀取最新版本，不需要再改程式碼。</p>
         </div>
         <button class="btn-add-package" @click="openNewPackage">＋ 新增項目</button>
