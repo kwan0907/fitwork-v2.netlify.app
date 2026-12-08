@@ -3,11 +3,12 @@ const normalize = value => String(value || '').normalize('NFKC').trim().toLowerC
 export function purchaseSourceNumber(value) {
   let text = String(value ?? '').normalize('NFKC').trim().replace(/[−–]/g, '-')
   if (!text) return null
+  text = text.replace(/^([+-]?)\s*(?:HK\$|HKD|NT\$|TWD|\$)\s*/i, '$1')
   const negative = /^\(.*\)$/.test(text)
   if (negative) text = text.slice(1, -1)
-  text = text.replace(/^(?:HK\$|HKD|NT\$|TWD|\$)\s*/i, '').replace(/[,\s]/g, '')
+  text = text.replace(/^([+-]?)\s*(?:HK\$|HKD|NT\$|TWD|\$)\s*/i, '$1').replace(/[,\s]/g, '')
   if (!/^[+-]?\d+(?:\.\d{1,2})?$/.test(text)) return null
-  const number = Number(text) * (negative ? -1 : 1)
+  const number = negative ? -Math.abs(Number(text)) : Number(text)
   return Number.isFinite(number) ? number : null
 }
 

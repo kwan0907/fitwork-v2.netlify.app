@@ -60,7 +60,7 @@ test('refund account labels with unsigned amounts are still refunds, and absent 
   const rows = classifyPurchaseRefunds([sale(1, 65), sale(2, 65, '2026-11-20', { sourceAccount: '銷售退回' })])
   assert.ok(rows.every(r => r.refundStatus === 'cancelled'))
   assert.equal(classifyPurchaseRefunds([sale(1, null)])[0].refundStatus, 'none')
-  for (const [raw, expected] of [['HK$ 1,234.50', 1234.5], ['−844', -844], ['(65)', -65], ['+65', 65], ['', null], ['—', null]]) {
+  for (const [raw, expected] of [['HK$ 1,234.50', 1234.5], ['−844', -844], ['(65)', -65], ['-$65', -65], ['$ (65)', -65], ['(HK$65)', -65], ['+65', 65], ['', null], ['—', null]]) {
     assert.equal(purchaseSourceNumber(raw), expected)
   }
 })
