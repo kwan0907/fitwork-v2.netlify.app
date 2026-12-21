@@ -78,3 +78,18 @@
   #app-main .payee-buttons { grid-template-columns:1fr !important; }
   #app-main .month-card { width:94px !important; padding:5px !important; }
 }
+
+/* Console font scale must win over ultra-compact mobile sizes above.
+   --console-font-scale is set inline on .master-control-card (default 1 = original). */
+@media (max-width: 768px) {
+  #app-main .master-control-card .month-card { width: calc(98px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .m-title { font-size: calc(10px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .m-inp-group label { width: calc(27px * var(--console-font-scale, 1)) !important; font-size: calc(8px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .m-inp { font-size: calc(10px * var(--console-font-scale, 1)) !important; height: calc(23px * var(--console-font-scale, 1)) !important; line-height: calc(23px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .calc-label { font-size: calc(7px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .calc-val { font-size: calc(9px * var(--console-font-scale, 1)) !important; }
+  #app-main .master-control-card .year-btn { font-size: calc(9px * var(--console-font-scale, 1)) !important; }
+}
+@media (max-width: 390px) {
+  #app-main .master-control-card .month-card { width: calc(94px * var(--console-font-scale, 1)) !important; }
+}
