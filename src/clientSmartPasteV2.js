@@ -1,3 +1,5 @@
+import { escapeHtml } from './escapeHtml.js'
+
 const normalizeDigits = (value = '') => String(value).replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xFEE0))
 
 function pad2(n) { return String(n).padStart(2, '0') }
@@ -90,10 +92,10 @@ function installBox(modal, oldBox) {
   const render = () => {
     const p = parseSmart(textarea.value)
     const bits = []
-    if (p.name) bits.push(`✓ 姓名：${p.name}`)
-    if (p.phone) bits.push(`✓ 電話：${p.phone.phone}`)
-    if (p.date) bits.push(`✓ 日期：${p.date.value}`)
-    if (p.time) bits.push(`✓ 時間：${p.time.value}`)
+    if (p.name) bits.push(`✓ 姓名：${escapeHtml(p.name)}`)
+    if (p.phone) bits.push(`✓ 電話：${escapeHtml(p.phone.phone)}`)
+    if (p.date) bits.push(`✓ 日期：${escapeHtml(p.date.value)}`)
+    if (p.time) bits.push(`✓ 時間：${escapeHtml(p.time.value)}`)
     preview.style.display = textarea.value.trim() ? 'block' : 'none'
     preview.innerHTML = bits.length ? bits.join('<br>') : '⚠️ 暫時未辨識到姓名或電話'
   }
@@ -119,7 +121,7 @@ function installBox(modal, oldBox) {
     const missing = []
     if (!p.date) missing.push('日期')
     if (!p.time) missing.push('時間')
-    preview.innerHTML = `✅ 已套用${p.name ? `「${p.name}」` : ''}${p.phone ? ` ${p.phone.phone}` : ''}${missing.length ? `<br><span style="color:#d97706">${missing.join('／')}未輸入，可稍後再填</span>` : '<br>日期及時間已一併辨識'}`
+    preview.innerHTML = `✅ 已套用${p.name ? `「${escapeHtml(p.name)}」` : ''}${p.phone ? ` ${escapeHtml(p.phone.phone)}` : ''}${missing.length ? `<br><span style="color:#d97706">${missing.join('／')}未輸入，可稍後再填</span>` : '<br>日期及時間已一併辨識'}`
   }
 
   textarea.addEventListener('input', render)

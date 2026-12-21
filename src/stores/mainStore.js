@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { supabase } from '../supabase'
+import { isPlainObject, readStoredJson } from '../safeStorage'
 
 export const useMainStore = defineStore('main', () => {
   // --- 狀態定義 (State) ---
@@ -19,9 +20,13 @@ export const useMainStore = defineStore('main', () => {
   const isSyncing = ref(false)
   let syncPromise = null
   
-  const settings = ref(JSON.parse(localStorage.getItem('fitwork_settings')) || { payees: [] }) 
-  const deviceUsers = ref(JSON.parse(localStorage.getItem('fitwork_deviceUsers')) || [])
-  const currentUser = ref(localStorage.getItem('fitwork_currentUser') || '') 
+  // Corrupted/legacy localStorage values must not crash store creation
+  // (that would blank the app); fall back to defaults instead.
+  const storedSettings = readStoredJson(localStorage, 'fitwork_settings', { payees: [] }, isPlainObject)
+  if (!Array.isArray(storedSettings.payees)) storedSettings.payees = []
+  const settings = ref(storedSettings)
+  const deviceUsers = ref(readStoredJson(localStorage, 'fitwork_deviceUsers', [], Array.isArray))
+  const currentUser = ref(localStorage.getItem('fitwork_currentUser') || '')
 
   // 🚀 用來暫存「再來一套」的複刻訂單資料，作為頁面間的溝通橋樑
   const pendingRepeatOrder = ref(null)
@@ -138,9 +143,9 @@ export const useMainStore = defineStore('main', () => {
         if (pr.error) console.error('❌ 宣傳活動抓取失敗:', pr.error)
         else promotions.value = pr.data || []
 
-        console.log('✅ 資料庫全部同步完成', { 
-          當前帳號: userEmail,
-          客戶: clients.value.length, 
+        // Do not log the account email to the production console.
+        console.log('✅ 資料庫全部同步完成', {
+          客戶: clients.value.length,
           產品: products.value.length, 
           交易: transactions.value.length,
           庫存項目: Object.keys(stock.value).length

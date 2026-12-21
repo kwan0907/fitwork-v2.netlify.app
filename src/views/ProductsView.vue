@@ -7,6 +7,7 @@ import BzIcon from '../components/BzIcon.vue'
 const store = useMainStore()
 const query = ref('')
 const category = ref('全部')
+const sortBy = ref('name')
 const formOpen = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
@@ -15,11 +16,21 @@ const priceFields = [['retail_price', '零售參考價'], ['price_standard', '�
 const form = ref({ name: '', category: '', unit: '件', retail_price: '', price_standard: '', price_bronze: '', price_silver: '', price_gold: '', price_58: '', price_50: '', cost: '' })
 let originalProduct = null
 const categories = computed(() => ['全部', ...new Set(store.products.map(p => p.category).filter(Boolean))])
-const results = computed(() => store.products.filter(p => {
+const standardPrice = p => Number(p.price_standard ?? p.retail_price ?? p.price ?? 0)
+const results = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return (category.value === '全部' || p.category === category.value) &&
-    (!q || [p.name, p.name_en, p.id, p.category].some(v => String(v || '').toLowerCase().includes(q)))
-}))
+  const filtered = store.products.filter(p =>
+    (category.value === '全部' || p.category === category.value) &&
+    (!q || [p.name, p.name_en, p.id, p.category].some(v => String(v || '').toLowerCase().includes(q))))
+  // Display-only ordering; never mutates store.products.
+  return [...filtered].sort((a, b) => {
+    if (sortBy.value === 'priceAsc') return standardPrice(a) - standardPrice(b)
+    if (sortBy.value === 'priceDesc') return standardPrice(b) - standardPrice(a)
+    if (sortBy.value === 'costDesc') return Number(b.cost || 0) - Number(a.cost || 0)
+    return String(a.name || '').localeCompare(String(b.name || ''), 'zh-HK')
+  })
+})
+function clearFilters() { query.value = ''; category.value = '全部' }
 const money = value => Number(value || 0).toLocaleString('en-HK', { maximumFractionDigits: 2 })
 function edit(product) {
   editingId.value = product.id
@@ -73,12 +84,12 @@ async function save() {
 <template>
   <div class="bz-products-page">
     <div class="bz-products-heading"><div><small>產品資料</small><h1>產品管理</h1><p>搜尋產品、查閱售價及成本。</p></div><button type="button" class="btn-primary" @click="add"><BzIcon name="plus" :size="18"/> 新增產品</button></div>
-    <label class="bz-product-search"><BzIcon name="search" :size="20"/><input v-model="query" type="search" placeholder="搜尋產品名稱、英文名稱或編號"></label>
-    <div class="bz-product-cats"><button v-for="cat in categories" :key="cat" type="button" :class="{ active: category === cat }" @click="category=cat">{{ cat }}</button></div>
-    <div class="bz-products-count">共 {{ results.length }} 款產品</div>
+    <label class="bz-product-search"><BzIcon name="search" :size="20"/><input v-model="query" type="search" enterkeyhint="search" autocomplete="off" aria-label="搜尋產品名稱、英文名稱或編號" placeholder="搜尋產品名稱、英文名稱或編號"><button v-if="query" type="button" class="bz-product-clear" aria-label="清除搜尋" @click="query=''">清除</button></label>
+    <div class="bz-product-cats"><button v-for="cat in categories" :key="cat" type="button" :class="{ active: category === cat }" :aria-pressed="category === cat" @click="category=cat">{{ cat }}</button></div>
+    <div class="bz-products-toolbar"><span class="bz-products-count" role="status">共 {{ results.length }} 款產品</span><label class="bz-product-sort">排序<select v-model="sortBy" aria-label="產品排序"><option value="name">名稱</option><option value="priceAsc">標準價：低至高</option><option value="priceDesc">標準價：高至低</option><option value="costDesc">成本：高至低</option></select></label></div>
     <div class="bz-product-grid">
       <button v-for="p in results" :key="p.id" type="button" class="bz-product-card" @click="edit(p)"><span class="bz-product-mark"><BzIcon name="bag" :size="25"/></span><span class="bz-product-details"><strong>{{ p.name }}</strong><small>{{ p.name_en || p.category || '未分類' }}</small><span>標準價 HK$ {{ money(p.price_standard ?? p.retail_price ?? p.price) }} <i>·</i> 成本 HK$ {{ money(p.cost) }}</span></span><BzIcon name="chevronRight" :size="18"/></button>
-      <p v-if="!results.length" class="bz-product-empty">搵唔到產品。試吓其他關鍵字。</p>
+      <div v-if="!results.length" class="bz-product-empty"><p>{{ store.products.length ? '搵唔到符合條件嘅產品。' : '暫時未有產品資料。' }}</p><button v-if="query || category !== '全部'" type="button" class="bz-product-clear" @click="clearFilters">清除搜尋同分類</button></div>
     </div>
 
     <div v-if="formOpen" class="bz-product-overlay" @click.self="formOpen=false">
@@ -97,3 +108,11 @@ async function save() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.bz-products-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bz-product-sort { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t3); }
+.bz-product-sort select { min-height: 36px; border: 1px solid var(--border); border-radius: 10px; background: #fffaf5; color: var(--t); font-size: 13px; padding: 0 8px; }
+.bz-product-clear { border: 0; background: none; color: var(--p); font-weight: 800; padding: 8px; cursor: pointer; }
+.bz-product-empty p { margin: 0 0 6px; }
+</style>
