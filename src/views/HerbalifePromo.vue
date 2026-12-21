@@ -155,6 +155,16 @@ const promos = ref([
   },
 ])
 
+// 🟢 年度雙促銷活動圖片槽位：沿用 herbalife_images 機制（promo_id 對應、圖1/圖2、
+// 上傳經 compressImage 壓縮後 upsert），新活動用新 promo_id 7/8，不改資料庫 schema。
+// defaultImage 為未上傳海報前的暫用圖，管理員上傳後自動取代。
+const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8 }
+const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null] })
+const ANNUAL_DEFAULT_IMAGES = {
+  'annual-small': 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'annual-big': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+}
+
 // ==========================================
 // 🔥 新增：全自動 RO 計算引擎 🔥
 // ==========================================
@@ -226,13 +236,15 @@ const loadCloudStats = async () => {
   if (imgData) {
     imgData.forEach(row => {
       const match = promos.value.find(p => p.id === row.promo_id)
-      if (match) {
+      const annualKey = Object.keys(ANNUAL_PROMO_IMAGE_IDS).find(k => ANNUAL_PROMO_IMAGE_IDS[k] === row.promo_id)
+      const target = match || (annualKey ? { set customImages(v) { annualCustomImages.value[annualKey] = v }, get customImages() { return annualCustomImages.value[annualKey] } } : null)
+      if (target) {
         try {
           const arr = JSON.parse(row.image_data)
-          if (Array.isArray(arr)) match.customImages = arr
-          else match.customImages[0] = row.image_data
+          if (Array.isArray(arr)) target.customImages = arr
+          else target.customImages[0] = row.image_data
         } catch (e) {
-          match.customImages[0] = row.image_data
+          target.customImages[0] = row.image_data
        }
       }
     })
@@ -368,6 +380,58 @@ const resetImage = async (promo, index) => {
 
 // 🟢 年度團隊業績雙促銷（2026.12–2027.09）：唯讀計算，跟逐月成績即時更新
 const annualPromos = computed(() => calculateHerbalifePromos(monthlyStats.value, isTopTeam.value))
+
+// 活動卡顯示資料：沿用現有 promo-card 排版（hero 圖、規則盒、結算盒、警示盒、進度條）
+const annualPromoCards = computed(() => [annualPromos.value.small, annualPromos.value.big].map(p => {
+  const groupLabel = isTopTeam.value ? '續優組' : '一般組'
+  const details = p.id === 'annual-small'
+    ? [
+        `【考核期間】${p.periodLabel}，累計個人業績點數（逐月 VP）`,
+        '【12 月加碼】2026 年 12 月點數 ×2（系統自動雙倍計算）',
+        `【達標門檻】${groupLabel}累計滿 ${p.tiers[0].threshold.toLocaleString()} 點`,
+        `【獎勵】${p.reward}`,
+        '📌 點數考核、達標資格及獎金發放以總部核准為準',
+      ]
+    : [
+        `【考核期間】${p.periodLabel}，累計個人業績點數（逐月 VP）`,
+        '【12 月加碼】2026 年 12 月點數 ×2（系統自動雙倍計算）',
+        ...p.tiers.map(t => `【${groupLabel}】累計滿 ${t.threshold.toLocaleString()} 點：${t.label}`),
+        `【獎勵】${p.reward}`,
+        '📌 點數考核、達標資格及獎金發放以總部核准為準',
+      ]
+  return {
+    ...p,
+    date: p.periodLabel,
+    details,
+    customImages: annualCustomImages.value[p.id],
+    defaultImage: ANNUAL_DEFAULT_IMAGES[p.id],
+    targetThreshold: p.nextTier ? p.nextTier.threshold : p.tiers[p.tiers.length - 1].threshold,
+  }
+}))
+
+// 年度活動圖片上傳/刪除：沿用 compressImage 壓縮及 herbalife_images upsert（promo_id 7/8）
+const handleAnnualImageUpload = async (event, card, index) => {
+  const file = event.target.files[0]
+  if (!file) return
+  alert('🔄 圖片壓縮與同步中，請稍候...')
+  const compressedBase64 = await compressImage(file)
+  annualCustomImages.value[card.id][index] = compressedBase64
+  const { error } = await supabase.from('herbalife_images').upsert({
+    promo_id: ANNUAL_PROMO_IMAGE_IDS[card.id],
+    image_data: JSON.stringify(annualCustomImages.value[card.id])
+  })
+  if (error) alert('上傳失敗: ' + error.message)
+  else alert(`✅ 圖 ${index + 1} 已更新並同步！`)
+}
+
+const resetAnnualImage = async (card, index) => {
+  if (!confirm(`確定要刪除 圖 ${index + 1} 嗎？這將刪除雲端紀錄以節省空間。`)) return
+  annualCustomImages.value[card.id][index] = null
+  await supabase.from('herbalife_images').upsert({
+    promo_id: ANNUAL_PROMO_IMAGE_IDS[card.id],
+    image_data: JSON.stringify(annualCustomImages.value[card.id])
+  })
+}
 
 const formatMonthLabel = (mStr) => {
   const [y, m] = mStr.split('-')
@@ -810,19 +874,52 @@ function exportToExcel() {
     <div class="section-title">✈️ 年度團隊業績雙促銷（12 月點數 ×2）</div>
 
     <div class="promo-grid">
-      <div v-for="p in [annualPromos.small, annualPromos.big]" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
+      <div v-for="p in annualPromoCards" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
+
+        <div class="p-cover-wrap">
+          <div class="p-cover" :style="{ backgroundImage: `url(${p.customImages[0] || p.defaultImage})` }">
+            <div class="p-cover-overlay">
+              <div class="p-date">🕒 {{ p.date }}</div>
+
+              <div class="img-actions">
+               <button class="btn-view-img" @click="openLightbox(p, 0)">🔍 圖1</button>
+                <button v-if="p.customImages[1]" class="btn-view-img" @click="openLightbox(p, 1)">🔍 圖2</button>
+
+                <template v-if="isAdmin">
+                  <input type="file" :id="'img-up-0-'+p.id" accept="image/*" style="display: none;" @change="e => handleAnnualImageUpload(e, p, 0)">
+                  <label :for="'img-up-0-'+p.id" class="btn-change-img">📷1</label>
+
+                  <input type="file" :id="'img-up-1-'+p.id" accept="image/*" style="display: none;" @change="e => handleAnnualImageUpload(e, p, 1)">
+                  <label :for="'img-up-1-'+p.id" class="btn-change-img">📷2</label>
+
+                  <button v-if="p.customImages[0]" class="btn-reset-img" @click="resetAnnualImage(p, 0)">✕刪圖1</button>
+                  <button v-if="p.customImages[1]" class="btn-reset-img" @click="resetAnnualImage(p, 1)">✕刪圖2</button>
+                </template>
+              </div>
+            </div>
+          </div>
+          <div v-if="p.customImages[1]" class="p-cover secondary-cover" :style="{ backgroundImage: `url(${p.customImages[1]})` }"></div>
+        </div>
+
         <div class="p-content">
           <div class="p-name">{{ p.name }}</div>
-          <div class="annual-period">🕒 {{ p.periodLabel }}｜{{ isTopTeam ? '續優組' : '一般組' }}</div>
-          <div class="annual-reward">{{ p.reward }}</div>
+
+          <div class="p-details-box">
+            <div class="p-detail-title">🔍 考核條件與規則：</div>
+            <ul class="p-ul">
+              <li v-for="(rule, idx) in p.details" :key="idx">{{ rule }}</li>
+            </ul>
+          </div>
+
+          <div class="funnel-divider"></div>
 
           <div class="p-calculated-result">
-            <div class="cr-title">💡 累計點數（逐月 VP，2026 年 12 月 ×2）</div>
+            <div class="cr-title">💡 該考核區間，系統為您結算：</div>
             <div class="cr-value-wrap">
               <div class="cr-stat">
-                <span class="cr-num">{{ p.total.toLocaleString() }}</span>
-                <span class="cr-lbl">累計點</span>
-                <div v-if="p.doubleBonus > 0" class="double-tag">⚡️ 已含 12 月雙倍<br>(+{{ p.doubleBonus.toLocaleString() }} 點)</div>
+                <span class="cr-num" style="color: #f59e0b;">{{ p.total.toLocaleString() }}</span>
+                <span class="cr-lbl">累計點數</span>
+                <div v-if="p.doubleBonus > 0" class="double-tag">⚡️ 已含 12 月雙倍加乘 <br>(+{{ p.doubleBonus.toLocaleString() }} 點)</div>
               </div>
             </div>
             <div class="annual-months">
@@ -832,23 +929,16 @@ function exportToExcel() {
             </div>
           </div>
 
-          <div class="annual-tiers">
-            <div v-for="t in p.tiers" :key="t.threshold" class="annual-tier" :class="{'tier-done': p.total >= t.threshold, 'tier-next': p.nextTier && p.nextTier.threshold === t.threshold}">
-              <span>{{ p.total >= t.threshold ? '✅' : '🎯' }} {{ t.label }}</span>
-              <strong>{{ t.threshold.toLocaleString() }} 點</strong>
-            </div>
-          </div>
-
           <div class="status-row">
-            <div v-if="p.isTopTier" class="status-badge success">🎉 已達最高級別！</div>
+            <div v-if="p.isTopTier" class="status-badge success">🎉 恭喜！已達最高級別（{{ p.achievedTier.label }}）！</div>
             <div v-else-if="p.achievedTier" class="status-badge success">🎉 已達「{{ p.achievedTier.label }}」，距離下一級尚差 {{ p.shortfall.toLocaleString() }} 點</div>
-            <div v-else class="status-badge warning">⚠️ 距離達標尚差 {{ p.shortfall.toLocaleString() }} 點</div>
+            <div v-else class="status-badge warning">⚠️ 目前累積: {{ p.total.toLocaleString() }} / {{ p.targetThreshold.toLocaleString() }} 點 (尚差 {{ p.shortfall.toLocaleString() }} 點)</div>
           </div>
 
           <div class="progress-bar-bg">
             <div class="progress-bar-fill" :style="{ width: p.progressPercent + '%' }"></div>
           </div>
-          <div class="p-req">完成率：<span style="color:#4f46e2; font-weight:900;">{{ p.progressPercent.toFixed(1) }}%</span></div>
+          <div class="p-req">綜合完成率：<span style="color:#4f46e2; font-weight:900;">{{ p.progressPercent.toFixed(1) }}%</span></div>
         </div>
       </div>
     </div>
@@ -1103,15 +1193,8 @@ function exportToExcel() {
 
 .p-req { font-size: 12px; color: #94a3b8; font-weight: 800; text-align: right; }
 
-/* 年度雙促銷活動卡 */
-.annual-period { font-size: 12px; font-weight: 800; color: #64748b; margin: -8px 0 6px; }
-.annual-reward { font-size: 13px; font-weight: 900; color: #b45309; margin-bottom: 14px; }
+/* 年度雙促銷活動卡：沿用 promo-card 排版，只保留逐月明細 chip */
 .annual-months { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
 .annual-month-chip { font-size: 11px; font-weight: 800; color: #475569; background: white; border: 1px solid #c7d2fe; border-radius: 999px; padding: 3px 8px; }
-.annual-tiers { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-.annual-tier { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: #94a3b8; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; }
-.annual-tier strong { white-space: nowrap; }
-.annual-tier.tier-done { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
-.annual-tier.tier-next { color: #92400e; background: #fffbeb; border-color: #fcd34d; }
 
 </style>
