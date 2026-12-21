@@ -769,10 +769,10 @@ function exportToExcel() {
       <button class="btn-export" @click="exportToExcel">📥 匯出報表</button>
     </div>
 
-    <div class="master-control-card" :style="{ '--console-font-scale': consoleFontScale }">
+    <div class="master-control-card" :class="'console-scale-' + Math.round(consoleFontScale * 100)" :style="{ '--console-font-scale': consoleFontScale }">
       <div class="mc-header">
         <span style="font-size: 24px;">☁️</span>
-        <div style="flex:1;">
+        <div style="flex:1; min-width:0;">
           <div class="mc-title">逐月成績控制台 <span v-if="isSyncing" style="font-size:calc(11px * var(--console-font-scale, 1)); color:#10b981;">(🔄 同步中...)</span></div>
           <div class="mc-desc">請選擇年份，並填寫各月份考核成績。</div>
         </div>
@@ -780,6 +780,10 @@ function exportToExcel() {
           {{ isTopTeam ? '👑 績優/卓越組' : '👤 非績優組' }}
         </button>
         <button class="btn-sync" @click="loadCloudStats">🔄 刷新</button>
+      </div>
+
+      <div class="font-scale-row">
+        <span class="font-scale-label">字體大小</span>
         <div class="font-scale-ctrl" role="group" aria-label="控制台字體大小">
           <button class="font-scale-btn" @click="adjustConsoleFont(-1)" :disabled="consoleFontScale <= CONSOLE_FONT_STEPS[0]" aria-label="縮小字體">A−</button>
           <span class="font-scale-val">{{ Math.round(consoleFontScale * 100) }}%</span>
@@ -832,7 +836,7 @@ function exportToExcel() {
           
           <!-- 🟢 全新自動化 RO 計算區塊 -->
           <div class="m-inp-group mt-2" title="請輸入該月的下線組積分">
-            <label style="color: #60a5fa; font-size: calc(9px * var(--console-font-scale, 1));">組積分</label>
+            <label class="label-sm" style="color: #60a5fa;">組積分</label>
             <input type="number" step="any" v-model="monthlyStats[month].gv" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           
@@ -852,11 +856,11 @@ function exportToExcel() {
           <div style="border-top: 1px dashed #475569; margin: 8px 0;"></div>
 
           <div class="m-inp-group mt-2" title="輸入該月有多少位頭線首次完成 250分">
-            <label style="color: #fcd34d; font-size: calc(9px * var(--console-font-scale, 1));">頭線250</label>
+            <label class="label-sm" style="color: #fcd34d;">頭線250</label>
             <input type="number" step="any" v-model="monthlyStats[month].firstLine250" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           <div class="m-inp-group mt-2" title="輸入該月頭三代內新增的非卓越組新升領班人數">
-            <label style="color: #fcd34d; font-size: calc(9px * var(--console-font-scale, 1));">三代新領</label>
+            <label class="label-sm" style="color: #fcd34d;">三代新領</label>
             <input type="number" step="any" v-model="monthlyStats[month].newSup3Gen" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
         </div>
@@ -1076,14 +1080,15 @@ function exportToExcel() {
 .section-title { font-size: 14px; font-weight: 900; color: #64748b; margin: 25px 0 15px; text-transform: uppercase; letter-spacing: 1px;}
 
 .master-control-card { --console-font-scale: 1; background: linear-gradient(135deg, #1e293b, #0f172a); border-radius: 24px; padding: 20px; box-shadow: 0 15px 30px rgba(0,0,0,0.15); margin-bottom: 10px; color: white; border: 1px solid #334155;}
-.mc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; border-bottom: 1px dashed #334155; padding-bottom: 15px;}
-.mc-title { font-size: calc(16px * var(--console-font-scale)); font-weight: 900; letter-spacing: 0.5px; }
-.mc-desc { font-size: calc(11px * var(--console-font-scale)); font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
+.mc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; border-bottom: 1px dashed #334155; padding-bottom: 15px;}
+.mc-title { font-size: 16px; white-space: nowrap; font-weight: 900; letter-spacing: 0.5px; }
+.mc-desc { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
 .btn-sync { background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 11px; font-weight: 800; padding: 6px 10px; border-radius: 8px; cursor: pointer;}
 .btn-sync:active { background: rgba(255,255,255,0.2); }
-.mc-header { flex-wrap: wrap; }
+.font-scale-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.font-scale-label { font-size: 11px; font-weight: 800; color: #94a3b8; }
 .font-scale-ctrl { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 10px; padding: 3px 6px; }
-.font-scale-btn { min-width: 40px; min-height: 40px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
+.font-scale-btn { min-width: 38px; min-height: 34px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
 .font-scale-btn-lg { font-size: 18px; }
 .font-scale-btn:active { background: rgba(255,255,255,0.25); }
 .font-scale-btn:disabled { opacity: 0.35; cursor: default; }
@@ -1132,6 +1137,15 @@ function exportToExcel() {
 .m-inp::-webkit-outer-spin-button, .m-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .m-inp::placeholder { color: #64748b; font-weight: 600;}
 .mt-2 { margin-top: 6px; }
+
+/* 控制台字體縮放：明確 per-step class（唔單靠 CSS 變數 calc）。
+   .m-inp 需 !important：全域 style.css 有 input{font-size:16px !important}（防 iOS 自動放大），
+   scoped 範圍內覆蓋先令輸入數字跟 scale；100% = 原本大細。 */
+.master-control-card.console-scale-90 .year-btn { font-size: 11.7px; } .master-control-card.console-scale-90 .month-card { width: 126px; } .master-control-card.console-scale-90 .m-title { font-size: 13.5px; } .master-control-card.console-scale-90 .m-inp-group label { font-size: 9.9px; width: 31.5px; } .master-control-card.console-scale-90 .m-inp-group label.label-sm { font-size: 8.1px; } .master-control-card.console-scale-90 .m-inp { font-size: 13.5px !important; } .master-control-card.console-scale-90 .calc-label { font-size: 9px; } .master-control-card.console-scale-90 .calc-val { font-size: 11.7px; } .master-control-card.console-scale-90 .now-tag { font-size: 9px; }
+.master-control-card.console-scale-100 .year-btn { font-size: 13px; } .master-control-card.console-scale-100 .month-card { width: 140px; } .master-control-card.console-scale-100 .m-title { font-size: 15px; } .master-control-card.console-scale-100 .m-inp-group label { font-size: 11px; width: 35px; } .master-control-card.console-scale-100 .m-inp-group label.label-sm { font-size: 9px; } .master-control-card.console-scale-100 .m-inp { font-size: 15px !important; } .master-control-card.console-scale-100 .calc-label { font-size: 10px; } .master-control-card.console-scale-100 .calc-val { font-size: 13px; } .master-control-card.console-scale-100 .now-tag { font-size: 10px; }
+.master-control-card.console-scale-115 .year-btn { font-size: 14.9px; } .master-control-card.console-scale-115 .month-card { width: 161px; } .master-control-card.console-scale-115 .m-title { font-size: 17.2px; } .master-control-card.console-scale-115 .m-inp-group label { font-size: 12.6px; width: 40.2px; } .master-control-card.console-scale-115 .m-inp-group label.label-sm { font-size: 10.3px; } .master-control-card.console-scale-115 .m-inp { font-size: 17.2px !important; } .master-control-card.console-scale-115 .calc-label { font-size: 11.5px; } .master-control-card.console-scale-115 .calc-val { font-size: 14.9px; } .master-control-card.console-scale-115 .now-tag { font-size: 11.5px; }
+.master-control-card.console-scale-130 .year-btn { font-size: 16.9px; } .master-control-card.console-scale-130 .month-card { width: 182px; } .master-control-card.console-scale-130 .m-title { font-size: 19.5px; } .master-control-card.console-scale-130 .m-inp-group label { font-size: 14.3px; width: 45.5px; } .master-control-card.console-scale-130 .m-inp-group label.label-sm { font-size: 11.7px; } .master-control-card.console-scale-130 .m-inp { font-size: 19.5px !important; } .master-control-card.console-scale-130 .calc-label { font-size: 13px; } .master-control-card.console-scale-130 .calc-val { font-size: 16.9px; } .master-control-card.console-scale-130 .now-tag { font-size: 13px; }
+.master-control-card.console-scale-140 .year-btn { font-size: 18.2px; } .master-control-card.console-scale-140 .month-card { width: 196px; } .master-control-card.console-scale-140 .m-title { font-size: 21px; } .master-control-card.console-scale-140 .m-inp-group label { font-size: 15.4px; width: 49px; } .master-control-card.console-scale-140 .m-inp-group label.label-sm { font-size: 12.6px; } .master-control-card.console-scale-140 .m-inp { font-size: 21px !important; } .master-control-card.console-scale-140 .calc-label { font-size: 14px; } .master-control-card.console-scale-140 .calc-val { font-size: 18.2px; } .master-control-card.console-scale-140 .now-tag { font-size: 14px; }
 
 .promo-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
 @media (min-width: 768px) { .promo-grid { grid-template-columns: 1fr 1fr; } }
