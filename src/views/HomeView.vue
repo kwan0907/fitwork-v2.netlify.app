@@ -1,9 +1,11 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useMainStore } from '../stores/mainStore'
 import BzIcon from '../components/BzIcon.vue'
 import { getHomeTasks, getOverdueHomeTasks, hkCalendarDate } from '../homeTasks'
 import { calculateReport } from '../reportMath'
+import { supabase } from '../supabase'
+import { calculateHerbalifePromos } from '../herbalifePromo'
 
 defineEmits(['search'])
 const store = useMainStore()
@@ -66,6 +68,37 @@ function openTask(task) {
   store.pendingClientTask = { id: task.id, action: task.action }
   store.view = 'clients'
 }
+
+// 年度雙促銷達標摘要（唯讀）：複用 herbalifePromo 計算，資料來源同獎賞頁一致
+const promoMonthlyStats = ref({})
+const promoState = ref('loading') // loading | ready | empty
+const promoIsTopTeam = ref(false)
+try { promoIsTopTeam.value = JSON.parse(localStorage.getItem('fitwork_isTopTeam')) || false } catch { promoIsTopTeam.value = false }
+const annualPromos = computed(() => calculateHerbalifePromos(promoMonthlyStats.value, promoIsTopTeam.value))
+const promoRows = computed(() => [
+  { key: 'small', icon: '✈️', label: '小促銷｜泰國風雲獎學金', period: '2026.12–2027.03', ...annualPromos.value.small },
+  { key: 'big', icon: '🏝️', label: '大促銷｜會議＋渡假', period: '2026.12–2027.09', ...annualPromos.value.big }
+])
+onMounted(async () => {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    const email = session?.user?.email
+    if (!email) { promoState.value = 'empty'; return }
+    const { data, error } = await supabase
+      .from('herbalife_stats')
+      .select('month, vp')
+      .eq('user_email', email)
+    if (error) throw error
+    const stats = {}
+    for (const row of data || []) {
+      if (row?.month) stats[row.month] = { vp: row.vp }
+    }
+    promoMonthlyStats.value = stats
+    promoState.value = 'ready'
+  } catch {
+    promoState.value = 'empty'
+  }
+})
 </script>
 
 <template>
@@ -130,6 +163,36 @@ function openTask(task) {
     </section>
     <p v-if="dataPending" class="bz-sync-note">{{ store.transactionsLoadError ? `帳目讀取未完成：${store.transactionsLoadError}` : store.isSyncing ? '正在同步最新資料，金額暫列。' : '舊交易仍在載入，金額暫列。' }}</p>
 
+    <section class="bz-promo-summary" aria-label="年度雙促銷達標進度">
+      <button type="button" class="bz-promo-card" @click="store.view='herbalife'">
+        <span class="bz-promo-head">
+          <span class="bz-promo-title">🏆 年度雙促銷達標進度</span>
+          <span class="bz-promo-group">{{ promoIsTopTeam ? '績優組' : '一般組' }} · 12月VP×2</span>
+          <BzIcon name="chevronRight" :size="17" />
+        </span>
+        <span v-if="promoState === 'loading'" class="bz-promo-empty">正在載入達標進度…</span>
+        <span v-else-if="promoState === 'empty'" class="bz-promo-empty">暫時未有逐月成績，㩒入康寶萊獎賞填寫 VP 後自動計算。</span>
+        <template v-else>
+          <span v-for="row in promoRows" :key="row.key" class="bz-promo-row">
+            <span class="bz-promo-row-top">
+              <strong>{{ row.icon }} {{ row.label }}</strong>
+              <small>{{ row.period }}</small>
+            </span>
+            <span class="bz-promo-row-mid">
+              <b>{{ row.total.toLocaleString() }} 點</b>
+              <span v-if="row.isTopTier" class="bz-promo-done">🎉 已達最高級別</span>
+              <span v-else-if="row.achievedTier" class="bz-promo-done">🎉 已達標 · 距下一級尚差 {{ row.shortfall.toLocaleString() }} 點</span>
+              <span v-else class="bz-promo-short">尚差 {{ row.shortfall.toLocaleString() }} 點達標</span>
+              <span class="bz-promo-pct">{{ row.progressPercent.toFixed(1) }}%</span>
+            </span>
+            <span class="bz-promo-bar" role="progressbar" :aria-valuenow="Math.round(row.progressPercent)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${row.label}完成率`">
+              <i :style="{ width: row.progressPercent + '%' }" :class="{ done: row.isQualified }"></i>
+            </span>
+          </span>
+        </template>
+      </button>
+    </section>
+
     <section class="bz-quick-section">
       <h2><span aria-hidden="true">ϟ</span> 快速記錄</h2>
       <div class="bz-quick-actions">
@@ -165,3 +228,26 @@ function openTask(task) {
     </section>
   </main>
 </template>
+
+<style scoped>
+.bz-promo-summary { margin-top: 13px; }
+.bz-promo-card { display: block; width: 100%; box-sizing: border-box; padding: 15px 16px 13px; border: 1px solid #eadbc9; border-radius: 20px; background: linear-gradient(160deg, #fffaf4, #fdf1e3); box-shadow: var(--bz-shadow); color: var(--t); text-align: left; cursor: pointer; font: inherit; }
+.bz-promo-card:active { transform: scale(.99); }
+.bz-promo-head { display: flex; align-items: center; gap: 8px; }
+.bz-promo-title { font-size: 15px; font-weight: 900; }
+.bz-promo-group { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--pd); background: var(--ps); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.bz-promo-head > svg { flex: none; color: var(--t3); }
+.bz-promo-empty { display: block; margin-top: 10px; font-size: 12px; color: var(--t3); line-height: 1.5; }
+.bz-promo-row { display: block; margin-top: 13px; padding-top: 12px; border-top: 1px dashed #ecdcc9; }
+.bz-promo-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bz-promo-row-top strong { font-size: 13px; }
+.bz-promo-row-top small { font-size: 11px; color: var(--t3); font-weight: 700; white-space: nowrap; }
+.bz-promo-row-mid { display: flex; align-items: baseline; gap: 8px; margin-top: 5px; flex-wrap: wrap; }
+.bz-promo-row-mid b { font-size: 19px; font-weight: 900; color: var(--pd); }
+.bz-promo-short { font-size: 12px; font-weight: 800; color: #b45309; }
+.bz-promo-done { font-size: 12px; font-weight: 800; color: #047857; }
+.bz-promo-pct { margin-left: auto; font-size: 12px; font-weight: 900; color: #4f46e2; }
+.bz-promo-bar { display: block; height: 10px; margin-top: 8px; border-radius: 6px; background: #e9ded2; overflow: hidden; }
+.bz-promo-bar i { display: block; height: 100%; border-radius: 6px; background: #78C257; transition: width .6s cubic-bezier(.4,0,.2,1); }
+.bz-promo-bar i.done { background: #10b981; }
+</style>
