@@ -850,7 +850,7 @@ function exportToExcel() {
         <div class="p-cover-wrap">
           <div class="p-cover" :style="{ backgroundImage: `url(${p.customImages[0] || p.defaultImage})` }">
             <div class="p-cover-overlay">
-              <div class="p-date">🕒 {{ p.date }}</div>
+              <div class="promo-date-pill">🕒 {{ p.date }}</div>
 
               <div class="img-actions">
                <button class="btn-view-img" @click="openLightbox(p, 0)">🔍 圖1</button>
@@ -922,7 +922,7 @@ function exportToExcel() {
         <div class="p-cover-wrap">
           <div class="p-cover" :style="{ backgroundImage: `url(${p.customImages[0] || p.defaultImage})` }">
             <div class="p-cover-overlay">
-              <div class="p-date">🕒 {{ p.date }}</div>
+              <div class="promo-date-pill">🕒 {{ p.date }}</div>
               
               <div class="img-actions">
                <button class="btn-view-img" @click="openLightbox(p, 0)">🔍 圖1</button>
@@ -1116,7 +1116,8 @@ function exportToExcel() {
 .secondary-cover { border-left: 1px solid rgba(0,0,0,0.2); }
 .p-cover-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, rgba(0,0,0,0.1), rgba(0,0,0,0.6)); display: flex; justify-content: space-between; align-items: flex-start; padding: 12px; z-index: 2;}
 
-.p-date { font-size: 11px; font-weight: 800; color: white; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); padding: 4px 10px; border-radius: 8px; height: fit-content;}
+/* 期間 pill：獨立 class 避免全域 #app-main .p-date 淺底覆蓋；深底白字確保任何 hero 圖上清晰 */
+.promo-date-pill { font-size: 11px; font-weight: 800; color: #fff; background: rgba(15,23,42,0.78); border: 1px solid rgba(255,255,255,0.35); backdrop-filter: blur(4px); padding: 5px 10px; border-radius: 999px; height: fit-content; line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,0.45); box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
 
 .img-actions { 
   display: flex; 
