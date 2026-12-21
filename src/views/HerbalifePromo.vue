@@ -2,7 +2,8 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { supabase } from '../supabase'
 import VueEasyLightbox from 'vue-easy-lightbox' 
-import confetti from 'canvas-confetti' 
+import confetti from 'canvas-confetti'
+import { calculateHerbalifePromos } from '../herbalifePromo'
 
 // 💡 管理員權限設定
 const currentUserEmail = ref('')
@@ -364,6 +365,9 @@ const resetImage = async (promo, index) => {
     image_data: JSON.stringify(promo.customImages) 
   })
 }
+
+// 🟢 年度團隊業績雙促銷（2026.12–2027.09）：唯讀計算，跟逐月成績即時更新
+const annualPromos = computed(() => calculateHerbalifePromos(monthlyStats.value, isTopTeam.value))
 
 const formatMonthLabel = (mStr) => {
   const [y, m] = mStr.split('-')
@@ -803,6 +807,52 @@ function exportToExcel() {
       </div>
     </div>
 
+    <div class="section-title">✈️ 年度團隊業績雙促銷（12 月點數 ×2）</div>
+
+    <div class="promo-grid">
+      <div v-for="p in [annualPromos.small, annualPromos.big]" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
+        <div class="p-content">
+          <div class="p-name">{{ p.name }}</div>
+          <div class="annual-period">🕒 {{ p.periodLabel }}｜{{ isTopTeam ? '續優組' : '一般組' }}</div>
+          <div class="annual-reward">{{ p.reward }}</div>
+
+          <div class="p-calculated-result">
+            <div class="cr-title">💡 累計點數（逐月 VP，2026 年 12 月 ×2）</div>
+            <div class="cr-value-wrap">
+              <div class="cr-stat">
+                <span class="cr-num">{{ p.total.toLocaleString() }}</span>
+                <span class="cr-lbl">累計點</span>
+                <div v-if="p.doubleBonus > 0" class="double-tag">⚡️ 已含 12 月雙倍<br>(+{{ p.doubleBonus.toLocaleString() }} 點)</div>
+              </div>
+            </div>
+            <div class="annual-months">
+              <span v-for="m in p.months" :key="m.month" class="annual-month-chip">
+                {{ m.month.slice(2).replace('-', '/') }}：{{ m.vp.toLocaleString() }}{{ m.doubled && m.vp > 0 ? ' ×2' : '' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="annual-tiers">
+            <div v-for="t in p.tiers" :key="t.threshold" class="annual-tier" :class="{'tier-done': p.total >= t.threshold, 'tier-next': p.nextTier && p.nextTier.threshold === t.threshold}">
+              <span>{{ p.total >= t.threshold ? '✅' : '🎯' }} {{ t.label }}</span>
+              <strong>{{ t.threshold.toLocaleString() }} 點</strong>
+            </div>
+          </div>
+
+          <div class="status-row">
+            <div v-if="p.isTopTier" class="status-badge success">🎉 已達最高級別！</div>
+            <div v-else-if="p.achievedTier" class="status-badge success">🎉 已達「{{ p.achievedTier.label }}」，距離下一級尚差 {{ p.shortfall.toLocaleString() }} 點</div>
+            <div v-else class="status-badge warning">⚠️ 距離達標尚差 {{ p.shortfall.toLocaleString() }} 點</div>
+          </div>
+
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" :style="{ width: p.progressPercent + '%' }"></div>
+          </div>
+          <div class="p-req">完成率：<span style="color:#4f46e2; font-weight:900;">{{ p.progressPercent.toFixed(1) }}%</span></div>
+        </div>
+      </div>
+    </div>
+
     <div class="section-title">🎯 系統自動結算分析</div>
 
     <div class="promo-grid">
@@ -1052,5 +1102,16 @@ function exportToExcel() {
 .qualified .progress-bar-fill { background: #10b981; }
 
 .p-req { font-size: 12px; color: #94a3b8; font-weight: 800; text-align: right; }
+
+/* 年度雙促銷活動卡 */
+.annual-period { font-size: 12px; font-weight: 800; color: #64748b; margin: -8px 0 6px; }
+.annual-reward { font-size: 13px; font-weight: 900; color: #b45309; margin-bottom: 14px; }
+.annual-months { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+.annual-month-chip { font-size: 11px; font-weight: 800; color: #475569; background: white; border: 1px solid #c7d2fe; border-radius: 999px; padding: 3px 8px; }
+.annual-tiers { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.annual-tier { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: #94a3b8; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; }
+.annual-tier strong { white-space: nowrap; }
+.annual-tier.tier-done { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
+.annual-tier.tier-next { color: #92400e; background: #fffbeb; border-color: #fcd34d; }
 
 </style>
