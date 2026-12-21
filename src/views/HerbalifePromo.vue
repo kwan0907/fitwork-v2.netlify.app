@@ -1108,10 +1108,10 @@ function exportToExcel() {
 .mc-desc { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
 .btn-sync { background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 11px; font-weight: 800; padding: 6px 10px; border-radius: 8px; cursor: pointer;}
 .btn-sync:active { background: rgba(255,255,255,0.2); }
-.font-scale-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.font-scale-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
 .font-scale-label { font-size: 11px; font-weight: 800; color: #94a3b8; }
-.font-scale-ctrl { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 10px; padding: 3px 6px; }
-.font-scale-btn { min-width: 38px; min-height: 34px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
+.font-scale-ctrl { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 10px; padding: 2px 5px; }
+.font-scale-btn { min-width: 36px; min-height: 26px; padding: 1px 6px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
 .font-scale-btn-lg { font-size: 18px; }
 .font-scale-btn:active { background: rgba(255,255,255,0.25); }
 .font-scale-btn:disabled { opacity: 0.35; cursor: default; }
