@@ -3,7 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { supabase } from '../supabase'
 import VueEasyLightbox from 'vue-easy-lightbox' 
 import confetti from 'canvas-confetti'
-import { calculateHerbalifePromos } from '../herbalifePromo'
+import { calculateHerbalifePromos, calculateWorldTeamSchool } from '../herbalifePromo'
 
 // 💡 管理員權限設定
 const currentUserEmail = ref('')
@@ -67,6 +67,22 @@ const isTopTeam = ref(JSON.parse(localStorage.getItem('fitwork_isTopTeam')) || f
 const toggleTopTeam = () => {
   isTopTeam.value = !isTopTeam.value
   localStorage.setItem('fitwork_isTopTeam', JSON.stringify(isTopTeam.value))
+}
+
+// 🔠 控制台字體大小（老花友善）：預設 1.0 = 原本大細，未調過同而家一樣
+const CONSOLE_FONT_STEPS = [0.9, 1, 1.15, 1.3, 1.4]
+const loadConsoleFontScale = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('fitwork_console_font_scale'))
+    return CONSOLE_FONT_STEPS.includes(saved) ? saved : 1
+  } catch { return 1 }
+}
+const consoleFontScale = ref(loadConsoleFontScale())
+const adjustConsoleFont = (dir) => {
+  const i = CONSOLE_FONT_STEPS.indexOf(consoleFontScale.value)
+  const next = CONSOLE_FONT_STEPS[Math.min(CONSOLE_FONT_STEPS.length - 1, Math.max(0, i + dir))]
+  consoleFontScale.value = next
+  try { localStorage.setItem('fitwork_console_font_scale', JSON.stringify(next)) } catch {}
 }
 
 // 💯 10000% 保留所有活動條件、金額與圖片
@@ -146,11 +162,12 @@ const promos = ref([
 // 🟢 年度雙促銷活動圖片槽位：沿用 herbalife_images 機制（promo_id 對應、圖1/圖2、
 // 上傳經 compressImage 壓縮後 upsert），新活動用新 promo_id 7/8，不改資料庫 schema。
 // defaultImage 為未上傳海報前的暫用圖，管理員上傳後自動取代。
-const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8 }
-const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null] })
+const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8, 'world-team-school': 9 }
+const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null], 'world-team-school': [null, null] })
 const ANNUAL_DEFAULT_IMAGES = {
   'annual-small': 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
   'annual-big': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'world-team-school': 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
 }
 
 // ==========================================
@@ -396,6 +413,27 @@ const annualPromoCards = computed(() => [annualPromos.value.small, annualPromos.
     targetThreshold: p.nextTier ? p.nextTier.threshold : p.tiers[p.tiers.length - 1].threshold,
   }
 }))
+
+// 2026-2027 世界組大學訓練卡：沿用年度卡排版，結算連續四個月 2,500 及累積 VP
+const worldTeamCard = computed(() => {
+  const p = calculateWorldTeamSchool(monthlyStats.value, isTopTeam.value)
+  const groupLabel = isTopTeam.value ? '卓越組' : '非卓越組'
+  const details = [
+    '【爭取資格期限】2026 年 7 月至 2027 年 6 月',
+    '【基本資格】全資格領班連續四個月均達 2,500 總銷售量點數，或期間成為新升世界組',
+    '【午宴禮遇】達成 3 星或以上積極領班；或非卓越組達成連續四個月 2,500 共 2 次或 3 次',
+    '【VIP 派對・新升領班】2026/8/1–2027/7/1 成為新升領班並累積達 15,000 點',
+    `【VIP 派對・${groupLabel}】累積達 ${p.vipThreshold.toLocaleString()} 點，及新頭線領班：${p.vipSupTiers.map(t => `${t.label} ${t.sup} 位`).join(' / ')}`,
+    '📌 所有 VIP 合資格者必須為世界組大學訓練合資格者並購票出席；資格以總部核准為準',
+  ]
+  const statusText = p.basicQualified
+    ? `🎉 已達成基本資格（連續四個月 2,500 共 ${p.streakCompletions} 次）${p.lunchByStreak ? '，同時符合午宴禮遇（連續四個月達 2 次或以上）' : ''}`
+    : `⚠️ 連續達 2,500 最長 ${p.longestRun} 個月（需連續 4 個月）；累積 ${p.total.toLocaleString()} 點`
+  return { ...p, date: p.periodLabel, details, statusText,
+    customImages: annualCustomImages.value[p.id], defaultImage: ANNUAL_DEFAULT_IMAGES[p.id],
+    targetThreshold: p.vipThreshold, shortfall: Math.max(0, p.vipThreshold - p.total),
+    achievedTier: null, nextTier: null, isTopTier: false }
+})
 
 // 年度活動圖片上傳/刪除：沿用 compressImage 壓縮及 herbalife_images upsert（promo_id 7/8）
 const handleAnnualImageUpload = async (event, card, index) => {
@@ -753,17 +791,26 @@ function exportToExcel() {
       <button class="btn-export" @click="exportToExcel">📥 匯出報表</button>
     </div>
 
-    <div class="master-control-card">
+    <div class="master-control-card" :class="'console-scale-' + Math.round(consoleFontScale * 100)" :style="{ '--console-font-scale': consoleFontScale }">
       <div class="mc-header">
         <span style="font-size: 24px;">☁️</span>
-        <div style="flex:1;">
-          <div class="mc-title">逐月成績控制台 <span v-if="isSyncing" style="font-size:11px; color:#10b981;">(🔄 同步中...)</span></div>
+        <div style="flex:1; min-width:0;">
+          <div class="mc-title">逐月成績控制台 <span v-if="isSyncing" style="font-size:calc(11px * var(--console-font-scale, 1)); color:#10b981;">(🔄 同步中...)</span></div>
           <div class="mc-desc">請選擇年份，並填寫各月份考核成績。</div>
         </div>
         <button @click="toggleTopTeam" :class="['team-toggle-btn', isTopTeam ? 'active' : '']">
           {{ isTopTeam ? '👑 績優/卓越組' : '👤 非績優組' }}
         </button>
         <button class="btn-sync" @click="loadCloudStats">🔄 刷新</button>
+      </div>
+
+      <div class="font-scale-row">
+        <span class="font-scale-label">字體大小</span>
+        <div class="font-scale-ctrl" role="group" aria-label="控制台字體大小">
+          <button class="font-scale-btn" @click="adjustConsoleFont(-1)" :disabled="consoleFontScale <= CONSOLE_FONT_STEPS[0]" aria-label="縮小字體">A−</button>
+          <span class="font-scale-val">{{ Math.round(consoleFontScale * 100) }}%</span>
+          <button class="font-scale-btn font-scale-btn-lg" @click="adjustConsoleFont(1)" :disabled="consoleFontScale >= CONSOLE_FONT_STEPS[CONSOLE_FONT_STEPS.length - 1]" aria-label="加大字體">A＋</button>
+        </div>
       </div>
 
       <div class="year-tabs">
@@ -811,7 +858,7 @@ function exportToExcel() {
           
           <!-- 🟢 全新自動化 RO 計算區塊 -->
           <div class="m-inp-group mt-2" title="請輸入該月的下線組積分">
-            <label style="color: #60a5fa; font-size: 9px;">組積分</label>
+            <label class="label-sm" style="color: #60a5fa;">組積分</label>
             <input type="number" step="any" v-model="monthlyStats[month].gv" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           
@@ -831,11 +878,11 @@ function exportToExcel() {
           <div style="border-top: 1px dashed #475569; margin: 8px 0;"></div>
 
           <div class="m-inp-group mt-2" title="輸入該月有多少位頭線首次完成 250分">
-            <label style="color: #fcd34d; font-size: 9px;">頭線250</label>
+            <label class="label-sm" style="color: #fcd34d;">頭線250</label>
             <input type="number" step="any" v-model="monthlyStats[month].firstLine250" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           <div class="m-inp-group mt-2" title="輸入該月頭三代內新增的非卓越組新升領班人數">
-            <label style="color: #fcd34d; font-size: 9px;">三代新領</label>
+            <label class="label-sm" style="color: #fcd34d;">三代新領</label>
             <input type="number" step="any" v-model="monthlyStats[month].newSup3Gen" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
         </div>
@@ -845,7 +892,7 @@ function exportToExcel() {
     <div class="section-title">✈️ 年度團隊業績雙促銷（12 月點數 ×2）</div>
 
     <div class="promo-grid">
-      <div v-for="p in annualPromoCards" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
+      <div v-for="p in [...annualPromoCards, worldTeamCard]" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
 
         <div class="p-cover-wrap">
           <div class="p-cover" :style="{ backgroundImage: `url(${p.customImages[0] || p.defaultImage})` }">
@@ -901,7 +948,8 @@ function exportToExcel() {
           </div>
 
           <div class="status-row">
-            <div v-if="p.isTopTier" class="status-badge success">🎉 恭喜！已達最高級別（{{ p.achievedTier.label }}）！</div>
+            <div v-if="p.statusText" :class="['status-badge', p.isQualified ? 'success' : 'warning']">{{ p.statusText }}</div>
+            <div v-else-if="p.isTopTier" class="status-badge success">🎉 恭喜！已達最高級別（{{ p.achievedTier.label }}）！</div>
             <div v-else-if="p.achievedTier" class="status-badge success">🎉 已達「{{ p.achievedTier.label }}」，距離下一級尚差 {{ p.shortfall.toLocaleString() }} 點</div>
             <div v-else class="status-badge warning">⚠️ 目前累積: {{ p.total.toLocaleString() }} / {{ p.targetThreshold.toLocaleString() }} 點 (尚差 {{ p.shortfall.toLocaleString() }} 點)</div>
           </div>
@@ -1029,7 +1077,7 @@ function exportToExcel() {
   box-shadow: 0 0 15px rgba(239, 68, 68, 0.15);
 }
 .now-tag {
-  font-size: 10px;
+  font-size: calc(10px * var(--console-font-scale, 1));
   background: #ef4444;
   color: white;
   padding: 2px 6px;
@@ -1054,16 +1102,24 @@ function exportToExcel() {
 
 .section-title { font-size: 14px; font-weight: 900; color: #64748b; margin: 25px 0 15px; text-transform: uppercase; letter-spacing: 1px;}
 
-.master-control-card { background: linear-gradient(135deg, #1e293b, #0f172a); border-radius: 24px; padding: 20px; box-shadow: 0 15px 30px rgba(0,0,0,0.15); margin-bottom: 10px; color: white; border: 1px solid #334155;}
-.mc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; border-bottom: 1px dashed #334155; padding-bottom: 15px;}
-.mc-title { font-size: 16px; font-weight: 900; letter-spacing: 0.5px; }
+.master-control-card { --console-font-scale: 1; background: linear-gradient(135deg, #1e293b, #0f172a); border-radius: 24px; padding: 20px; box-shadow: 0 15px 30px rgba(0,0,0,0.15); margin-bottom: 10px; color: white; border: 1px solid #334155;}
+.mc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; border-bottom: 1px dashed #334155; padding-bottom: 15px;}
+.mc-title { font-size: 16px; white-space: nowrap; font-weight: 900; letter-spacing: 0.5px; }
 .mc-desc { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
 .btn-sync { background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 11px; font-weight: 800; padding: 6px 10px; border-radius: 8px; cursor: pointer;}
 .btn-sync:active { background: rgba(255,255,255,0.2); }
+.font-scale-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.font-scale-label { font-size: 11px; font-weight: 800; color: #94a3b8; }
+.font-scale-ctrl { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 10px; padding: 2px 5px; }
+.font-scale-btn { min-width: 36px; min-height: 26px; padding: 1px 6px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
+.font-scale-btn-lg { font-size: 18px; }
+.font-scale-btn:active { background: rgba(255,255,255,0.25); }
+.font-scale-btn:disabled { opacity: 0.35; cursor: default; }
+.font-scale-val { font-size: 12px; font-weight: 800; color: #cbd5e1; min-width: 38px; text-align: center; }
 
 .year-tabs { display: flex; gap: 8px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 4px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .year-tabs::-webkit-scrollbar { display: none; }
-.year-btn { flex-shrink: 0; background: rgba(255,255,255,0.05); border: 1px solid #475569; color: #cbd5e1; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; cursor: pointer; transition: 0.2s; white-space: nowrap;}
+.year-btn { flex-shrink: 0; background: rgba(255,255,255,0.05); border: 1px solid #475569; color: #cbd5e1; padding: 6px 16px; border-radius: 20px; font-size: calc(13px * var(--console-font-scale)); font-weight: 800; cursor: pointer; transition: 0.2s; white-space: nowrap;}
 .year-btn.active { background: #10b981; border-color: #10b981; color: white; box-shadow: 0 4px 10px rgba(16,185,129,0.25); }
 
 .team-toggle-btn {
@@ -1088,22 +1144,31 @@ function exportToExcel() {
 .months-scroll-container::-webkit-scrollbar { height: 6px; }
 .months-scroll-container::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
 
-.month-card { flex-shrink: 0; width: 140px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 16px; padding: 12px; }
-.m-title { font-size: 15px; font-weight: 900; color: #10b981; margin-bottom: 10px; text-align: center;}
+.month-card { flex-shrink: 0; width: calc(140px * var(--console-font-scale)); background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 16px; padding: 12px; }
+.m-title { font-size: calc(15px * var(--console-font-scale)); font-weight: 900; color: #10b981; margin-bottom: 10px; text-align: center;}
 
 /* 🟢 新增的自動計算顯示排版 */
 .m-calc-row { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
-.calc-label { font-size: 10px; font-weight: 800; color: #94a3b8; }
-.calc-val { font-size: 13px; font-weight: 900; color: white; }
+.calc-label { font-size: calc(10px * var(--console-font-scale)); font-weight: 800; color: #94a3b8; }
+.calc-val { font-size: calc(13px * var(--console-font-scale)); font-weight: 900; color: white; }
 .text-green-400 { color: #4ade80; }
 .text-red-400 { color: #f87171; }
 
 .m-inp-group { display: flex; align-items: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 4px 8px;}
-.m-inp-group label { font-size: 11px; font-weight: 800; color: #cbd5e1; width: 35px; white-space: nowrap;}
-.m-inp { width: 100%; border: none; background: transparent; color: white; font-size: 15px; font-weight: 900; outline: none; text-align: right; -moz-appearance: textfield; appearance: textfield;}
+.m-inp-group label { font-size: calc(11px * var(--console-font-scale)); font-weight: 800; color: #cbd5e1; width: calc(35px * var(--console-font-scale)); white-space: nowrap;}
+.m-inp { width: 100%; border: none; background: transparent; color: white; font-size: calc(15px * var(--console-font-scale)); font-weight: 900; outline: none; text-align: right; -moz-appearance: textfield; appearance: textfield;}
 .m-inp::-webkit-outer-spin-button, .m-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .m-inp::placeholder { color: #64748b; font-weight: 600;}
 .mt-2 { margin-top: 6px; }
+
+/* 控制台字體縮放：明確 per-step class（唔單靠 CSS 變數 calc）。
+   .m-inp 需 !important：全域 style.css 有 input{font-size:16px !important}（防 iOS 自動放大），
+   scoped 範圍內覆蓋先令輸入數字跟 scale；100% = 原本大細。 */
+.master-control-card.console-scale-90 .year-btn { font-size: 11.7px; } .master-control-card.console-scale-90 .month-card { width: 126px; } .master-control-card.console-scale-90 .m-title { font-size: 13.5px; } .master-control-card.console-scale-90 .m-inp-group label { font-size: 9.9px; width: 31.5px; } .master-control-card.console-scale-90 .m-inp-group label.label-sm { font-size: 8.1px; } .master-control-card.console-scale-90 .m-inp { font-size: 13.5px !important; } .master-control-card.console-scale-90 .calc-label { font-size: 9px; } .master-control-card.console-scale-90 .calc-val { font-size: 11.7px; } .master-control-card.console-scale-90 .now-tag { font-size: 9px; }
+.master-control-card.console-scale-100 .year-btn { font-size: 13px; } .master-control-card.console-scale-100 .month-card { width: 140px; } .master-control-card.console-scale-100 .m-title { font-size: 15px; } .master-control-card.console-scale-100 .m-inp-group label { font-size: 11px; width: 35px; } .master-control-card.console-scale-100 .m-inp-group label.label-sm { font-size: 9px; } .master-control-card.console-scale-100 .m-inp { font-size: 15px !important; } .master-control-card.console-scale-100 .calc-label { font-size: 10px; } .master-control-card.console-scale-100 .calc-val { font-size: 13px; } .master-control-card.console-scale-100 .now-tag { font-size: 10px; }
+.master-control-card.console-scale-115 .year-btn { font-size: 14.9px; } .master-control-card.console-scale-115 .month-card { width: 161px; } .master-control-card.console-scale-115 .m-title { font-size: 17.2px; } .master-control-card.console-scale-115 .m-inp-group label { font-size: 12.6px; width: 40.2px; } .master-control-card.console-scale-115 .m-inp-group label.label-sm { font-size: 10.3px; } .master-control-card.console-scale-115 .m-inp { font-size: 17.2px !important; } .master-control-card.console-scale-115 .calc-label { font-size: 11.5px; } .master-control-card.console-scale-115 .calc-val { font-size: 14.9px; } .master-control-card.console-scale-115 .now-tag { font-size: 11.5px; }
+.master-control-card.console-scale-130 .year-btn { font-size: 16.9px; } .master-control-card.console-scale-130 .month-card { width: 182px; } .master-control-card.console-scale-130 .m-title { font-size: 19.5px; } .master-control-card.console-scale-130 .m-inp-group label { font-size: 14.3px; width: 45.5px; } .master-control-card.console-scale-130 .m-inp-group label.label-sm { font-size: 11.7px; } .master-control-card.console-scale-130 .m-inp { font-size: 19.5px !important; } .master-control-card.console-scale-130 .calc-label { font-size: 13px; } .master-control-card.console-scale-130 .calc-val { font-size: 16.9px; } .master-control-card.console-scale-130 .now-tag { font-size: 13px; }
+.master-control-card.console-scale-140 .year-btn { font-size: 18.2px; } .master-control-card.console-scale-140 .month-card { width: 196px; } .master-control-card.console-scale-140 .m-title { font-size: 21px; } .master-control-card.console-scale-140 .m-inp-group label { font-size: 15.4px; width: 49px; } .master-control-card.console-scale-140 .m-inp-group label.label-sm { font-size: 12.6px; } .master-control-card.console-scale-140 .m-inp { font-size: 21px !important; } .master-control-card.console-scale-140 .calc-label { font-size: 14px; } .master-control-card.console-scale-140 .calc-val { font-size: 18.2px; } .master-control-card.console-scale-140 .now-tag { font-size: 14px; }
 
 .promo-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
 @media (min-width: 768px) { .promo-grid { grid-template-columns: 1fr 1fr; } }

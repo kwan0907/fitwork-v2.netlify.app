@@ -65,3 +65,15 @@ test('進度百分比以下一級為目標，達最高級封頂 100', () => {
   const over = calculateHerbalifePromos(stats({ '2027-01': 99999 }), false).small
   assert.equal(over.progressPercent, 100)
 })
+
+import { calculateWorldTeamSchool } from '../src/herbalifePromo.js'
+test('world team school streak and vip', () => {
+  const stats = {}
+  for (const m of ['2026-07','2026-08','2026-09','2026-10','2026-11','2026-12','2027-01','2027-02']) stats[m] = { vp: 3000, sup: 1 }
+  const r = calculateWorldTeamSchool(stats, false)
+  assert.equal(r.streakCompletions, 2)
+  assert.equal(r.basicQualified, true)
+  assert.equal(r.lunchByStreak, true)
+  assert.equal(r.total, 24000)
+  assert.equal(r.newHeadSup, 7)
+})

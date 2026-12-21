@@ -100,3 +100,42 @@ export function calculateHerbalifePromos(monthlyStats, isTopTeam) {
     big: calculatePromo(monthlyStats, BIG_PROMO, isTopTeam),
   }
 }
+
+// 2026-2027 世界組大學訓練（2026.07–2027.06）
+// 基本資格：連續四個月均達 2,500 VP，或期間成為新升世界組（系統無法判定，規則列明）。
+// 午宴禮遇：3 星或以上積極領班（系統無法判定），或非卓越組達成連續四個月 2,500 共 2 次或 3 次。
+// VIP 派對：新升領班累積 15,000 VP；非卓越組累積 30,000 VP＋新頭線領班 2/3/4 位（銀/金/白金）；
+// 卓越組累積 50,000 VP＋新頭線領班 3/4/5 位。新頭線領班以控制台「領班」欄（2026.08–2027.07）合計估算。
+export function calculateWorldTeamSchool(monthlyStats, isTopTeam) {
+  const months = monthRange('2026-07', '2027-06').map(month => ({ month, vp: vpOf(monthlyStats, month) }))
+  const total = months.reduce((s, m) => s + m.vp, 0)
+  let run = 0, streakCompletions = 0, longestRun = 0
+  for (const m of months) {
+    run = m.vp >= 2500 ? run + 1 : 0
+    longestRun = Math.max(longestRun, run)
+    if (run === 4) { streakCompletions += 1; run = 0 }
+  }
+  const newHeadSup = monthRange('2026-08', '2027-07').reduce((s, month) => {
+    const v = Number(monthlyStats?.[month]?.sup)
+    return s + (Number.isFinite(v) && v > 0 ? v : 0)
+  }, 0)
+  const vipThreshold = isTopTeam ? 50000 : 30000
+  const vipSupTiers = isTopTeam
+    ? [{ sup: 3, label: '銀級' }, { sup: 4, label: '金級' }, { sup: 5, label: '白金級' }]
+    : [{ sup: 2, label: '銀級' }, { sup: 3, label: '金級' }, { sup: 4, label: '白金級' }]
+  const basicQualified = streakCompletions >= 1
+  const lunchByStreak = !isTopTeam && streakCompletions >= 2
+  const vipVpMet = total >= vipThreshold
+  const vipTier = vipVpMet ? [...vipSupTiers].reverse().find(t => newHeadSup >= t.sup) || null : null
+  return {
+    id: 'world-team-school',
+    name: '🎓 2026-2027 世界組大學訓練',
+    periodLabel: '2026.07 – 2027.06',
+    months, total, doubleBonus: 0,
+    streakCompletions, longestRun, basicQualified, lunchByStreak,
+    newHeadSup, vipThreshold, vipSupTiers, vipVpMet, vipTier,
+    newSupThreshold: 15000,
+    isQualified: basicQualified,
+    progressPercent: Math.min(100, (Math.min(longestRun, 4) / 4) * 100),
+  }
+}
