@@ -141,18 +141,6 @@ const promos = ref([
       '📌 系統提醒：每位報名者需在指定月內累計滿 250 VP'
     ]
   },
-  { 
-    id: 5, name: '🦁 BLUE ZONE 團隊新加坡旅遊', date: '2026/4/1 ~ 2026/5/31', 
-    startMonth: '2026-04', endMonth: '2026-05',
-    defaultImage: 'https://images.unsplash.com/photo-1525625293386-3f8f99389edd?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-    customImages: [null, null],
-    targetVp: 5000, targetVip: 0, targetGold: 0, targetSup: 0,
-    details: [
-      '【基本賞】非績優組限定連續二個月 2,500 點 (補貼HKD2000)',
-      '【升級賞】連續二個月 4,000 點 (補助HKD3000)',
-      '【最高賞】連續二個月 6,000 點 (補助HKD4500)'
-    ]
-  },
 ])
 
 // 🟢 年度雙促銷活動圖片槽位：沿用 herbalife_images 機制（promo_id 對應、圖1/圖2、
@@ -511,23 +499,6 @@ const promoStatus = computed(() => {
       
       promo.totalTravelCash = totalTravelCash
     }
-    else if (promo.id === 5) {
-      let aprVp = Number(monthlyStats.value['2026-04']?.vp) || 0
-      let mayVp = Number(monthlyStats.value['2026-05']?.vp) || 0
-      
-      let isBaseMet = aprVp >= 2500 && mayVp >= 2500
-      let isUpgradeMet = aprVp >= 4000 && mayVp >= 4000
-      let isTopMet = aprVp >= 6000 && mayVp >= 6000
-
-      isQualified = isBaseMet
-      
-      if (isTopMet) specialStatusText = "🎉 達成最高賞 (補貼HKD4500)！"
-      else if (isUpgradeMet) specialStatusText = "🎉 達成升級賞 (補貼HKD3000)！"
-      else if (isBaseMet) specialStatusText = "🎉 達成基本賞 (補貼HKD2000)！"
-      else specialStatusText = `⚠️ 需連續兩月達標 (4月: ${aprVp}, 5月: ${mayVp})`
-      
-      progressPercent = Math.min(100, ((Math.min(aprVp, 2500) + Math.min(mayVp, 2500)) / 5000) * 100)
-    } 
    else if (promo.id === 4) {
       let totalMembers = calculatedVip + calculatedPc
       let isTotalMet = totalMembers >= 10
