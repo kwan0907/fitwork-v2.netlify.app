@@ -1,15 +1,25 @@
 <script setup>
-defineProps(['show', 'title'])
-defineEmits(['close'])
+import { onBeforeUnmount, watch } from 'vue'
+
+const props = defineProps(['show', 'title'])
+const emit = defineEmits(['close'])
+
+// Escape closes the modal, matching GlobalSearch / ProductsView behaviour.
+const onKeydown = event => { if (event.key === 'Escape' && props.show) emit('close') }
+watch(() => props.show, show => {
+  if (show) window.addEventListener('keydown', onKeydown)
+  else window.removeEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <Transition name="fade">
     <div v-if="show" class="modal-mask" @click.self="$emit('close')">
-      <div class="modal-container">
+      <div class="modal-container" role="dialog" aria-modal="true" :aria-label="title">
         <div class="modal-header">
           <h3>{{ title }}</h3>
-          <button class="close-btn" @click="$emit('close')">✕</button>
+          <button type="button" class="close-btn" aria-label="關閉" @click="$emit('close')">✕</button>
         </div>
         <div class="modal-body">
           <slot></slot> 
@@ -27,7 +37,7 @@ defineEmits(['close'])
   top: 0;
   left: 0;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   background-color: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(4px); /* 背景毛玻璃效果 */
   display: flex;
@@ -43,7 +53,7 @@ defineEmits(['close'])
   padding: 24px; 
   box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3);
   /* 確保彈窗內容太多時可以滾動，不會超出螢幕 */
-  max-height: 85vh;
+  max-height: 85dvh;
   display: flex;
   flex-direction: column;
 }
@@ -58,7 +68,7 @@ defineEmits(['close'])
 .modal-header h3 { font-size: 20px; font-weight: 900; margin: 0; color: #1e293b; }
 
 .close-btn {
-  background: #f1f5f9; border: none; width: 32px; height: 32px;
+  background: #f1f5f9; border: none; width: 40px; height: 40px; flex: none;
   border-radius: 50%; font-size: 14px; font-weight: 900;
   color: #475569; cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
