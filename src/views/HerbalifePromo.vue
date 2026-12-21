@@ -91,7 +91,7 @@ const promos = ref([
     id: 6, name: '✈️ 12個月推廣資格旅行 Promotion', date: '自訂 12 個月集中衝刺', 
     startMonth: '2026-01', endMonth: '2026-12', 
     doubleVpMonth: null, doubleVpMaxExtra: 0, 
-    defaultImage: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+    defaultImage: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
     customImages: [null, null], 
     targetTravelCash: 6000, targetVp: 0, targetVip: 0, targetGold: 0, targetSup: 0,
     details: [
@@ -107,7 +107,7 @@ const promos = ref([
     id: 1, name: '🌴 BZ 閒情浪漫遊 - 沖繩', date: '2025/12/1 ~ 2026/9/30', 
     startMonth: '2025-12', endMonth: '2026-09',
     doubleVpMonth: '2025-12', doubleVpMaxExtra: 2500, 
-    defaultImage: 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+    defaultImage: 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
     customImages: [null, null], 
     targetVp: 30000, targetVip: 0, targetGold: 0, targetSup: 0,
     details: [
@@ -120,7 +120,7 @@ const promos = ref([
     id: 2, name: '🏖️ 2027 馬爾代夫閒情浪漫遊', date: '2026/1/1 ~ 2026/12/31', 
     startMonth: '2026-01', endMonth: '2026-12',
     doubleVpMonth: '2026-02', doubleVpMaxExtra: 2500, 
-    defaultImage: 'https://images.unsplash.com/photo-1514282401047-d79a71a590e8?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+    defaultImage: 'https://images.unsplash.com/photo-1514282401047-d79a71a590e8?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
     customImages: [null, null],
     targetVp: 60000, targetVip: 0, targetGold: 0, targetSup: 0, 
     details: [
@@ -133,7 +133,7 @@ const promos = ref([
     id: 3, name: '🎓 香港世界組大學訓練', date: '2026/1/1 ~ 2026/6/30', 
     startMonth: '2026-01', endMonth: '2026-06',
     doubleVpMonth: '2026-02', doubleVpMaxExtra: 3500, 
-    defaultImage: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+    defaultImage: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
     customImages: [null, null],
     targetVp: 25000, targetVip: 0, targetGold: 0, targetSup: 0,
     details: [
@@ -147,7 +147,7 @@ const promos = ref([
  { 
     id: 4, name: '🏆 2026 Herbalife Premier League', date: '2026/1/1 ~ 2026/12/31', 
     startMonth: '2026-01', endMonth: '2026-12',
-    defaultImage: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+    defaultImage: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
     customImages: [null, null],
     targetVp: 0, targetVip: 10, targetGold: 0, targetSup: 2, 
     details: [
@@ -165,9 +165,9 @@ const promos = ref([
 const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8, 'world-team-school': 9 }
 const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null], 'world-team-school': [null, null] })
 const ANNUAL_DEFAULT_IMAGES = {
-  'annual-small': 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-  'annual-big': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-  'world-team-school': 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'annual-small': 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
+  'annual-big': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
+  'world-team-school': 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=640&q=60',
 }
 
 // ==========================================
@@ -237,9 +237,9 @@ const loadCloudStats = async () => {
     }
   }
 
-  const { data: imgData } = await supabase.from('herbalife_images').select('*')
-  if (imgData) {
-    imgData.forEach(row => {
+  // 圖片快取：先顯示上次快取（即時），再背景更新，避免每次等成批 base64 下載
+  const applyImages = (rows) => {
+    rows.forEach(row => {
       const match = promos.value.find(p => p.id === row.promo_id)
       const annualKey = Object.keys(ANNUAL_PROMO_IMAGE_IDS).find(k => ANNUAL_PROMO_IMAGE_IDS[k] === row.promo_id)
       const target = match || (annualKey ? { set customImages(v) { annualCustomImages.value[annualKey] = v }, get customImages() { return annualCustomImages.value[annualKey] } } : null)
@@ -254,7 +254,16 @@ const loadCloudStats = async () => {
       }
     })
   }
-  
+  try {
+    const cached = JSON.parse(localStorage.getItem('fitwork_promo_images_cache') || 'null')
+    if (Array.isArray(cached)) applyImages(cached)
+  } catch {}
+  const { data: imgData } = await supabase.from('herbalife_images').select('promo_id,image_data')
+  if (imgData) {
+    applyImages(imgData)
+    try { localStorage.setItem('fitwork_promo_images_cache', JSON.stringify(imgData)) } catch {}
+  }
+
   promoStatus.value.forEach(p => { if (p.isQualified) qualifiedMemory.value.add(p.id) })
 
   isSyncing.value = false
@@ -343,7 +352,7 @@ const compressImage = (file) => {
         const canvas = document.createElement('canvas')
         let width = img.width
         let height = img.height
-        const maxWidth = 800
+        const maxWidth = 640
         if (width > maxWidth) {
           height = Math.round((height * maxWidth) / width)
           width = maxWidth
@@ -352,7 +361,7 @@ const compressImage = (file) => {
         canvas.height = height
         const ctx = canvas.getContext('2d')
         ctx.drawImage(img, 0, 0, width, height)
-        resolve(canvas.toDataURL('image/jpeg', 0.7))
+        resolve(canvas.toDataURL('image/jpeg', 0.62))
       }
     }
   })
