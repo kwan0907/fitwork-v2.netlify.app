@@ -69,6 +69,22 @@ const toggleTopTeam = () => {
   localStorage.setItem('fitwork_isTopTeam', JSON.stringify(isTopTeam.value))
 }
 
+// 🔠 控制台字體大小（老花友善）：預設 1.0 = 原本大細，未調過同而家一樣
+const CONSOLE_FONT_STEPS = [0.9, 1, 1.15, 1.3, 1.4]
+const loadConsoleFontScale = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('fitwork_console_font_scale'))
+    return CONSOLE_FONT_STEPS.includes(saved) ? saved : 1
+  } catch { return 1 }
+}
+const consoleFontScale = ref(loadConsoleFontScale())
+const adjustConsoleFont = (dir) => {
+  const i = CONSOLE_FONT_STEPS.indexOf(consoleFontScale.value)
+  const next = CONSOLE_FONT_STEPS[Math.min(CONSOLE_FONT_STEPS.length - 1, Math.max(0, i + dir))]
+  consoleFontScale.value = next
+  try { localStorage.setItem('fitwork_console_font_scale', JSON.stringify(next)) } catch {}
+}
+
 // 💯 10000% 保留所有活動條件、金額與圖片
 const promos = ref([
   { 
@@ -753,17 +769,22 @@ function exportToExcel() {
       <button class="btn-export" @click="exportToExcel">📥 匯出報表</button>
     </div>
 
-    <div class="master-control-card">
+    <div class="master-control-card" :style="{ '--console-font-scale': consoleFontScale }">
       <div class="mc-header">
         <span style="font-size: 24px;">☁️</span>
         <div style="flex:1;">
-          <div class="mc-title">逐月成績控制台 <span v-if="isSyncing" style="font-size:11px; color:#10b981;">(🔄 同步中...)</span></div>
+          <div class="mc-title">逐月成績控制台 <span v-if="isSyncing" style="font-size:calc(11px * var(--console-font-scale, 1)); color:#10b981;">(🔄 同步中...)</span></div>
           <div class="mc-desc">請選擇年份，並填寫各月份考核成績。</div>
         </div>
         <button @click="toggleTopTeam" :class="['team-toggle-btn', isTopTeam ? 'active' : '']">
           {{ isTopTeam ? '👑 績優/卓越組' : '👤 非績優組' }}
         </button>
         <button class="btn-sync" @click="loadCloudStats">🔄 刷新</button>
+        <div class="font-scale-ctrl" role="group" aria-label="控制台字體大小">
+          <button class="font-scale-btn" @click="adjustConsoleFont(-1)" :disabled="consoleFontScale <= CONSOLE_FONT_STEPS[0]" aria-label="縮小字體">A−</button>
+          <span class="font-scale-val">{{ Math.round(consoleFontScale * 100) }}%</span>
+          <button class="font-scale-btn font-scale-btn-lg" @click="adjustConsoleFont(1)" :disabled="consoleFontScale >= CONSOLE_FONT_STEPS[CONSOLE_FONT_STEPS.length - 1]" aria-label="加大字體">A＋</button>
+        </div>
       </div>
 
       <div class="year-tabs">
@@ -811,7 +832,7 @@ function exportToExcel() {
           
           <!-- 🟢 全新自動化 RO 計算區塊 -->
           <div class="m-inp-group mt-2" title="請輸入該月的下線組積分">
-            <label style="color: #60a5fa; font-size: 9px;">組積分</label>
+            <label style="color: #60a5fa; font-size: calc(9px * var(--console-font-scale, 1));">組積分</label>
             <input type="number" step="any" v-model="monthlyStats[month].gv" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           
@@ -831,11 +852,11 @@ function exportToExcel() {
           <div style="border-top: 1px dashed #475569; margin: 8px 0;"></div>
 
           <div class="m-inp-group mt-2" title="輸入該月有多少位頭線首次完成 250分">
-            <label style="color: #fcd34d; font-size: 9px;">頭線250</label>
+            <label style="color: #fcd34d; font-size: calc(9px * var(--console-font-scale, 1));">頭線250</label>
             <input type="number" step="any" v-model="monthlyStats[month].firstLine250" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
           <div class="m-inp-group mt-2" title="輸入該月頭三代內新增的非卓越組新升領班人數">
-            <label style="color: #fcd34d; font-size: 9px;">三代新領</label>
+            <label style="color: #fcd34d; font-size: calc(9px * var(--console-font-scale, 1));">三代新領</label>
             <input type="number" step="any" v-model="monthlyStats[month].newSup3Gen" @change="saveMonthToCloud(month)" class="m-inp" placeholder="0">
           </div>
         </div>
@@ -1029,7 +1050,7 @@ function exportToExcel() {
   box-shadow: 0 0 15px rgba(239, 68, 68, 0.15);
 }
 .now-tag {
-  font-size: 10px;
+  font-size: calc(10px * var(--console-font-scale, 1));
   background: #ef4444;
   color: white;
   padding: 2px 6px;
@@ -1054,16 +1075,23 @@ function exportToExcel() {
 
 .section-title { font-size: 14px; font-weight: 900; color: #64748b; margin: 25px 0 15px; text-transform: uppercase; letter-spacing: 1px;}
 
-.master-control-card { background: linear-gradient(135deg, #1e293b, #0f172a); border-radius: 24px; padding: 20px; box-shadow: 0 15px 30px rgba(0,0,0,0.15); margin-bottom: 10px; color: white; border: 1px solid #334155;}
+.master-control-card { --console-font-scale: 1; background: linear-gradient(135deg, #1e293b, #0f172a); border-radius: 24px; padding: 20px; box-shadow: 0 15px 30px rgba(0,0,0,0.15); margin-bottom: 10px; color: white; border: 1px solid #334155;}
 .mc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; border-bottom: 1px dashed #334155; padding-bottom: 15px;}
-.mc-title { font-size: 16px; font-weight: 900; letter-spacing: 0.5px; }
-.mc-desc { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
+.mc-title { font-size: calc(16px * var(--console-font-scale)); font-weight: 900; letter-spacing: 0.5px; }
+.mc-desc { font-size: calc(11px * var(--console-font-scale)); font-weight: 600; color: #94a3b8; margin-top: 4px; line-height: 1.4;}
 .btn-sync { background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 11px; font-weight: 800; padding: 6px 10px; border-radius: 8px; cursor: pointer;}
 .btn-sync:active { background: rgba(255,255,255,0.2); }
+.mc-header { flex-wrap: wrap; }
+.font-scale-ctrl { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 10px; padding: 3px 6px; }
+.font-scale-btn { min-width: 40px; min-height: 40px; background: rgba(255,255,255,0.1); border: 1px solid #475569; color: white; font-size: 14px; font-weight: 900; border-radius: 8px; cursor: pointer; }
+.font-scale-btn-lg { font-size: 18px; }
+.font-scale-btn:active { background: rgba(255,255,255,0.25); }
+.font-scale-btn:disabled { opacity: 0.35; cursor: default; }
+.font-scale-val { font-size: 12px; font-weight: 800; color: #cbd5e1; min-width: 38px; text-align: center; }
 
 .year-tabs { display: flex; gap: 8px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 4px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .year-tabs::-webkit-scrollbar { display: none; }
-.year-btn { flex-shrink: 0; background: rgba(255,255,255,0.05); border: 1px solid #475569; color: #cbd5e1; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; cursor: pointer; transition: 0.2s; white-space: nowrap;}
+.year-btn { flex-shrink: 0; background: rgba(255,255,255,0.05); border: 1px solid #475569; color: #cbd5e1; padding: 6px 16px; border-radius: 20px; font-size: calc(13px * var(--console-font-scale)); font-weight: 800; cursor: pointer; transition: 0.2s; white-space: nowrap;}
 .year-btn.active { background: #10b981; border-color: #10b981; color: white; box-shadow: 0 4px 10px rgba(16,185,129,0.25); }
 
 .team-toggle-btn {
@@ -1088,19 +1116,19 @@ function exportToExcel() {
 .months-scroll-container::-webkit-scrollbar { height: 6px; }
 .months-scroll-container::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
 
-.month-card { flex-shrink: 0; width: 140px; background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 16px; padding: 12px; }
-.m-title { font-size: 15px; font-weight: 900; color: #10b981; margin-bottom: 10px; text-align: center;}
+.month-card { flex-shrink: 0; width: calc(140px * var(--console-font-scale)); background: rgba(255,255,255,0.08); border: 1px solid #475569; border-radius: 16px; padding: 12px; }
+.m-title { font-size: calc(15px * var(--console-font-scale)); font-weight: 900; color: #10b981; margin-bottom: 10px; text-align: center;}
 
 /* 🟢 新增的自動計算顯示排版 */
 .m-calc-row { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
-.calc-label { font-size: 10px; font-weight: 800; color: #94a3b8; }
-.calc-val { font-size: 13px; font-weight: 900; color: white; }
+.calc-label { font-size: calc(10px * var(--console-font-scale)); font-weight: 800; color: #94a3b8; }
+.calc-val { font-size: calc(13px * var(--console-font-scale)); font-weight: 900; color: white; }
 .text-green-400 { color: #4ade80; }
 .text-red-400 { color: #f87171; }
 
 .m-inp-group { display: flex; align-items: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 4px 8px;}
-.m-inp-group label { font-size: 11px; font-weight: 800; color: #cbd5e1; width: 35px; white-space: nowrap;}
-.m-inp { width: 100%; border: none; background: transparent; color: white; font-size: 15px; font-weight: 900; outline: none; text-align: right; -moz-appearance: textfield; appearance: textfield;}
+.m-inp-group label { font-size: calc(11px * var(--console-font-scale)); font-weight: 800; color: #cbd5e1; width: calc(35px * var(--console-font-scale)); white-space: nowrap;}
+.m-inp { width: 100%; border: none; background: transparent; color: white; font-size: calc(15px * var(--console-font-scale)); font-weight: 900; outline: none; text-align: right; -moz-appearance: textfield; appearance: textfield;}
 .m-inp::-webkit-outer-spin-button, .m-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .m-inp::placeholder { color: #64748b; font-weight: 600;}
 .mt-2 { margin-top: 6px; }
