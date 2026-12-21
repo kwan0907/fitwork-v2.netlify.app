@@ -3,7 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { supabase } from '../supabase'
 import VueEasyLightbox from 'vue-easy-lightbox' 
 import confetti from 'canvas-confetti'
-import { calculateHerbalifePromos } from '../herbalifePromo'
+import { calculateHerbalifePromos, calculateWorldTeamSchool } from '../herbalifePromo'
 
 // 💡 管理員權限設定
 const currentUserEmail = ref('')
@@ -162,11 +162,12 @@ const promos = ref([
 // 🟢 年度雙促銷活動圖片槽位：沿用 herbalife_images 機制（promo_id 對應、圖1/圖2、
 // 上傳經 compressImage 壓縮後 upsert），新活動用新 promo_id 7/8，不改資料庫 schema。
 // defaultImage 為未上傳海報前的暫用圖，管理員上傳後自動取代。
-const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8 }
-const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null] })
+const ANNUAL_PROMO_IMAGE_IDS = { 'annual-small': 7, 'annual-big': 8, 'world-team-school': 9 }
+const annualCustomImages = ref({ 'annual-small': [null, null], 'annual-big': [null, null], 'world-team-school': [null, null] })
 const ANNUAL_DEFAULT_IMAGES = {
   'annual-small': 'https://images.unsplash.com/photo-1590559899731-a382839cecd5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
   'annual-big': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'world-team-school': 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
 }
 
 // ==========================================
@@ -412,6 +413,27 @@ const annualPromoCards = computed(() => [annualPromos.value.small, annualPromos.
     targetThreshold: p.nextTier ? p.nextTier.threshold : p.tiers[p.tiers.length - 1].threshold,
   }
 }))
+
+// 2026-2027 世界組大學訓練卡：沿用年度卡排版，結算連續四個月 2,500 及累積 VP
+const worldTeamCard = computed(() => {
+  const p = calculateWorldTeamSchool(monthlyStats.value, isTopTeam.value)
+  const groupLabel = isTopTeam.value ? '卓越組' : '非卓越組'
+  const details = [
+    '【爭取資格期限】2026 年 7 月至 2027 年 6 月',
+    '【基本資格】全資格領班連續四個月均達 2,500 總銷售量點數，或期間成為新升世界組',
+    '【午宴禮遇】達成 3 星或以上積極領班；或非卓越組達成連續四個月 2,500 共 2 次或 3 次',
+    '【VIP 派對・新升領班】2026/8/1–2027/7/1 成為新升領班並累積達 15,000 點',
+    `【VIP 派對・${groupLabel}】累積達 ${p.vipThreshold.toLocaleString()} 點，及新頭線領班：${p.vipSupTiers.map(t => `${t.label} ${t.sup} 位`).join(' / ')}`,
+    '📌 所有 VIP 合資格者必須為世界組大學訓練合資格者並購票出席；資格以總部核准為準',
+  ]
+  const statusText = p.basicQualified
+    ? `🎉 已達成基本資格（連續四個月 2,500 共 ${p.streakCompletions} 次）${p.lunchByStreak ? '，同時符合午宴禮遇（連續四個月達 2 次或以上）' : ''}`
+    : `⚠️ 連續達 2,500 最長 ${p.longestRun} 個月（需連續 4 個月）；累積 ${p.total.toLocaleString()} 點`
+  return { ...p, date: p.periodLabel, details, statusText,
+    customImages: annualCustomImages.value[p.id], defaultImage: ANNUAL_DEFAULT_IMAGES[p.id],
+    targetThreshold: p.vipThreshold, shortfall: Math.max(0, p.vipThreshold - p.total),
+    achievedTier: null, nextTier: null, isTopTier: false }
+})
 
 // 年度活動圖片上傳/刪除：沿用 compressImage 壓縮及 herbalife_images upsert（promo_id 7/8）
 const handleAnnualImageUpload = async (event, card, index) => {
@@ -870,7 +892,7 @@ function exportToExcel() {
     <div class="section-title">✈️ 年度團隊業績雙促銷（12 月點數 ×2）</div>
 
     <div class="promo-grid">
-      <div v-for="p in annualPromoCards" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
+      <div v-for="p in [...annualPromoCards, worldTeamCard]" :key="p.id" class="promo-card" :class="{'qualified': p.isQualified}">
 
         <div class="p-cover-wrap">
           <div class="p-cover" :style="{ backgroundImage: `url(${p.customImages[0] || p.defaultImage})` }">
@@ -926,7 +948,8 @@ function exportToExcel() {
           </div>
 
           <div class="status-row">
-            <div v-if="p.isTopTier" class="status-badge success">🎉 恭喜！已達最高級別（{{ p.achievedTier.label }}）！</div>
+            <div v-if="p.statusText" :class="['status-badge', p.isQualified ? 'success' : 'warning']">{{ p.statusText }}</div>
+            <div v-else-if="p.isTopTier" class="status-badge success">🎉 恭喜！已達最高級別（{{ p.achievedTier.label }}）！</div>
             <div v-else-if="p.achievedTier" class="status-badge success">🎉 已達「{{ p.achievedTier.label }}」，距離下一級尚差 {{ p.shortfall.toLocaleString() }} 點</div>
             <div v-else class="status-badge warning">⚠️ 目前累積: {{ p.total.toLocaleString() }} / {{ p.targetThreshold.toLocaleString() }} 點 (尚差 {{ p.shortfall.toLocaleString() }} 點)</div>
           </div>
