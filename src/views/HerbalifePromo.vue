@@ -290,14 +290,13 @@ onMounted(async () => {
 
 // 💡 優化儲存機制：同步儲存自動計算的 ro_increase 以及新增的 group_volume
 const saveMonthToCloud = async (month) => {
-  if (!currentUserEmail.value) {
-    const { data } = await supabase.auth.getSession()
-    if (data?.session?.user?.email) {
-      currentUserEmail.value = data.session.user.email
-    } else {
-      alert('⚠️ 系統尚未讀取到您的登入狀態，無法儲存資料！請重新整理頁面。')
-      return
-    }
+  // 每次儲存都以最新登入 session 為準，避免切換帳戶後用舊電郵寫入被 RLS 拒絕
+  const { data } = await supabase.auth.getSession()
+  if (data?.session?.user?.email) {
+    currentUserEmail.value = data.session.user.email
+  } else {
+    alert('⚠️ 系統尚未讀取到您的登入狀態，無法儲存資料！請重新整理頁面。')
+    return
   }
   
   const stats = monthlyStats.value[month]
