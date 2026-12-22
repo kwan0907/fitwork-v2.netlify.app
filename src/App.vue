@@ -415,8 +415,8 @@ const scrollToTop = () => {
       <section class="bz-quick-sheet" role="dialog" aria-modal="true" aria-label="快速新增">
         <div class="bz-quick-head"><div><small>最常用嘅操作</small><h2>快速新增</h2></div><button type="button" @click="quickOpen=false">關閉</button></div>
         <div class="bz-quick-grid">
-          <button type="button" @click="quick('retail')"><span>＋</span><b>新增交易</b><small>產品結帳</small></button>
-          <button type="button" @click="quick('retail')"><span>▣</span><b>出貨／銷售</b><small>記錄銷售同扣庫存</small></button>
+          <button type="button" @click="quick('retail')"><span>＋</span><b>零售開單</b><small>賣產品自動扣庫存</small></button>
+          <button type="button" @click="quick('movement')"><span>▣</span><b>運動扣堂</b><small>前往運動 SOP</small></button>
           <button type="button" @click="quick('inventory')"><span>▤</span><b>入貨／補貨</b><small>新增庫存</small></button>
           <button type="button" @click="quick('transaction','expense')"><span>−</span><b>支出記錄</b><small>新增一筆支出</small></button>
           <button type="button" @click="quick('client')"><span>♙</span><b>新增客戶</b><small>登記資料</small></button>

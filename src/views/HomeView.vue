@@ -196,8 +196,8 @@ onMounted(async () => {
     <section class="bz-quick-section">
       <h2><span aria-hidden="true">ϟ</span> 快速記錄</h2>
       <div class="bz-quick-actions">
-        <button class="primary" type="button" @click="quick('retail')"><BzIcon name="plus" :size="26"/><span>新增交易</span></button>
-        <button type="button" @click="quick('retail')"><BzIcon name="box"/><span>出貨／銷售</span></button>
+        <button class="primary" type="button" @click="quick('retail')"><BzIcon name="plus" :size="26"/><span>零售開單</span></button>
+        <button type="button" @click="quick('movement')"><BzIcon name="box"/><span>運動扣堂</span></button>
         <button type="button" @click="quick('inventory')"><BzIcon name="cart"/><span>入貨／補貨</span></button>
         <button type="button" @click="quick('accounting', 'transaction')"><BzIcon name="receipt"/><span>支出記錄</span></button>
         <button type="button" @click="quick('clients', 'client')"><BzIcon name="userPlus"/><span>新增客戶</span></button>
