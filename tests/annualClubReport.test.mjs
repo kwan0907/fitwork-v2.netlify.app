@@ -1,0 +1,77 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { calculateAnnualClubReport, formatAnnualClubWhatsApp } from '../src/annualClubReport.js'
+
+const txn = (client_id, category, created_at, extra = {}) =>
+  ({ client_id, category, created_at, type: 'income', owner_email: 'me@example.com', ...extra })
+
+const sample = () => calculateAnnualClubReport([
+  txn('a', '試堂', '2026-05-03T01:00:00Z'),
+  txn('a', '運動套票', '2026-05-10T01:00:00Z'),
+  txn('a', '運動套票', '2026-06-10T01:00:00Z'),
+  txn('a', '運動套票', '2026-06-20T01:00:00Z'),
+  txn('b', '運動套票', '2025-12-01T01:00:00Z'),
+  txn('b', '運動套票', '2026-01-15T01:00:00Z'),
+  txn('c', '零售收入', '2026-03-02T01:00:00Z'),
+  txn('c', '零售收入', '2026-04-02T01:00:00Z'),
+  txn(null, '零售收入', '2026-03-05T01:00:00Z'),
+  txn('d', '運動套票', '2026-03-05T01:00:00Z', { owner_email: 'other@example.com' }),
+  txn('e', '試堂', '2026-03-05T01:00:00Z', { type: 'expense' })
+], [
+  { month: '2026-05', recruits_pc: 0, recruits_vip: 0, recruits_sup: 1 },
+  { month: '2026-08', recruits_pc: 1, recruits_vip: 2, recruits_sup: 0 },
+  { month: '2025-08', recruits_pc: 9, recruits_vip: 9, recruits_sup: 9 }
+], 2026, 'me@example.com')
+
+test('第1項首次體驗 = 首次試堂 + 首次開卡，重複計正常', () => {
+  const r = sample()
+  const may = r.months.find(m => m.month === '2026-05')
+  assert.equal(may.values[0], 2)
+  assert.equal(may.values[1], 1)
+})
+
+test('首次以全部歷史判定：2025 已開卡，2026 只計續卡唔計首次', () => {
+  const r = sample()
+  const jan = r.months.find(m => m.month === '2026-01')
+  assert.equal(jan.values[1], 0)
+  assert.equal(jan.values[2], 1)
+})
+
+test('續卡按月不重複人數', () => {
+  const r = sample()
+  assert.equal(r.months.find(m => m.month === '2026-06').values[2], 1)
+})
+
+test('新零售客戶只計首次，散客同其他用戶唔計', () => {
+  const r = sample()
+  assert.equal(r.totals[3], 1)
+  assert.equal(r.months.find(m => m.month === '2026-03').values[1], 0)
+})
+
+test('第5/6/9項取控制台，第7/8項一律 null 唔作數', () => {
+  const r = sample()
+  assert.equal(r.totals[4], 1)
+  assert.equal(r.totals[5], 2)
+  assert.equal(r.totals[8], 1)
+  assert.equal(r.totals[6], null)
+  assert.equal(r.totals[7], null)
+  assert.ok(r.months.every(m => m.values[6] === null && m.values[7] === null))
+})
+
+test('WhatsApp 文字版全年同單月', () => {
+  const r = sample()
+  const all = formatAnnualClubWhatsApp(r, 'all')
+  assert.match(all, /1\. 本月首次體驗人數/)
+  assert.match(all, /全年合計：2人/)
+  assert.match(all, /7\. 本月由優惠客戶轉為直銷商人數\n（待補）/)
+  const may = formatAnnualClubWhatsApp(r, '2026-05')
+  assert.match(may, /（2026年5月）/)
+  assert.match(may, /1\. 本月首次體驗人數：2人/)
+  assert.match(may, /7\. 本月由優惠客戶轉為直銷商人數：—（需人手）/)
+})
+
+test('空資料唔爆，全部零', () => {
+  const r = calculateAnnualClubReport(null, null, 2026)
+  assert.equal(r.months.length, 12)
+  assert.deepEqual(r.totals, [0, 0, 0, 0, 0, 0, null, null, 0])
+})
