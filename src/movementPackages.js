@@ -31,7 +31,7 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     force_income_when_zero: true, keywords: ['VIP點數30點', 'VIP30'], is_active: true, sort_order: 40
   },
   {
-    package_key: 'referral_free', label: '介紹朋友贈堂', emoji: '🤝', price: 0, base_cost: 53,
+    package_key: 'referral_free', is_promotion: true, label: '介紹朋友贈堂', emoji: '🤝', price: 0, base_cost: 53,
     category: '贈堂', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
     increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
     apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
@@ -47,21 +47,21 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     force_income_when_zero: false, keywords: ['體驗卡30人次', '體驗卡30'], is_active: true, sort_order: 60
   },
   {
-    package_key: 'pkg_1_free', label: '新增1格', emoji: '🆓', price: 0, base_cost: 25.5,
+    package_key: 'pkg_1_free', is_promotion: true, label: '新增1格', emoji: '🆓', price: 0, base_cost: 25.5,
     category: '贈堂', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
     increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
     apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
     force_income_when_zero: false, keywords: ['新增1格', '加1格'], is_active: true, sort_order: 70
   },
   {
-    package_key: 'redeem_50', label: '50積分兌換', emoji: '🎁', price: 0, base_cost: 399,
+    package_key: 'redeem_50', is_promotion: true, label: '50積分兌換', emoji: '🎁', price: 0, base_cost: 399,
     category: '積分兌換', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
     increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
     apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
     force_income_when_zero: false, keywords: ['50積分兌換', '50積分'], is_active: true, sort_order: 80
   },
   {
-    package_key: 'redeem_100', label: '100積分兌換', emoji: '🎁', price: 0, base_cost: 1197,
+    package_key: 'redeem_100', is_promotion: true, label: '100積分兌換', emoji: '🎁', price: 0, base_cost: 1197,
     category: '積分兌換', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
     increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
     apply_referral_cost: false, referral_cost: 53, referral_price_override: null,

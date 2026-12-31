@@ -1,10 +1,15 @@
 // 「推廣套票」標記：推廣套票不屬於購買次數／續卡（年嘉許俱樂部報表排除）
 // movement_package_settings 冇 is_promotion 欄位，唔改 schema：
 // 標記存入現有 keywords 陣列（系統標記，介面唔顯示、唔當 Excel 關鍵字）。
-// 舊資料未有標記時，免費推廣款預設係推廣：體驗卡30人次、VIP點數30點。
+// 舊資料未有標記時按 Kwan 2026-12-31 確認清單預設：
+// 推廣（全部 $0）：VIP點數30點、介紹朋友贈堂、體驗卡30人次、新增1格、
+//   50積分兌換、100積分兌換、20次測量送2格、推薦朋友送運動2格
+// 唔係推廣：試堂$98、10點套票$880、35點套票$2640、實習教練A plan$880、B Plan$2640
 export const PROMOTION_MARKER = '__is_promotion__'
 export const NOT_PROMOTION_MARKER = '__not_promotion__'
-export const DEFAULT_PROMOTION_KEYS = ['exp_30', 'pkg_vip30']
+export const DEFAULT_PROMOTION_KEYS = ['exp_30', 'pkg_vip30', 'referral_free', 'pkg_1_free', 'redeem_50', 'redeem_100']
+export const DEFAULT_PROMOTION_LABELS = ['VIP點數30點', '介紹朋友贈堂', '體驗卡30人次', '新增1格',
+  '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格']
 
 const rawKeywords = row => Array.isArray(row?.keywords) ? row.keywords.filter(Boolean) : []
 
@@ -18,7 +23,10 @@ export function resolveIsPromotion(row) {
   const keywords = rawKeywords(row)
   if (keywords.includes(PROMOTION_MARKER)) return true
   if (keywords.includes(NOT_PROMOTION_MARKER)) return false
-  return DEFAULT_PROMOTION_KEYS.includes(row.package_key)
+  if (DEFAULT_PROMOTION_KEYS.includes(row.package_key)) return true
+  if (DEFAULT_PROMOTION_LABELS.includes(String(row.label || '').trim())) return true
+  // $0 款預設推廣（Kwan 清單：後面顯示 $0 嘅全部屬於推廣套票）；開關可人手改返
+  return Number(row.price) === 0 && row.price !== null && row.price !== undefined && row.price !== ''
 }
 
 export function keywordsWithPromotion(row) {
@@ -28,7 +36,8 @@ export function keywordsWithPromotion(row) {
 // 交易冇 package_key 欄位，靠備註「售出 <套票名>」識別款式：
 // 用推廣套票嘅名稱／關鍵字（長字優先）對備註做包含比對。
 // 識別唔到嘅舊交易當正常購買計（唔估、唔誤刪）。
-const DEFAULT_PROMOTION_MATCHERS = ['體驗卡30人次', '體驗卡30', 'VIP點數30點', 'VIP30']
+const DEFAULT_PROMOTION_MATCHERS = ['體驗卡30人次', '體驗卡30', 'VIP點數30點', 'VIP30',
+  '介紹朋友贈堂', '新增1格', '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格']
 
 export function promotionMatchers(packages) {
   const matchers = []

@@ -117,3 +117,34 @@ test('識別唔到款式嘅舊交易當正常購買計', () => {
   ], [], 2026, 'me@example.com', [])
   assert.equal(r.totals[1], 2)
 })
+
+test('Kwan清單：$0款全部推廣，收費款唔係推廣', () => {
+  const promo = [
+    { package_key: 'pkg_vip30', label: 'VIP點數30點', price: 0 },
+    { package_key: 'referral_free', label: '介紹朋友贈堂', price: 0 },
+    { package_key: 'exp_30', label: '體驗卡30人次', price: 0 },
+    { package_key: 'pkg_1_free', label: '新增1格', price: 0 },
+    { package_key: 'redeem_50', label: '50積分兌換', price: 0 },
+    { package_key: 'redeem_100', label: '100積分兌換', price: 0 },
+    { package_key: 'custom_1', label: '20次測量送2格', price: 0 },
+    { package_key: 'custom_2', label: '推薦朋友送運動2格', price: 0 }
+  ]
+  for (const pkg of promo) assert.equal(resolveIsPromotion({ ...pkg, keywords: [] }), true, pkg.label)
+  const paid = [
+    { package_key: 'trial', label: '試堂', price: 98 },
+    { package_key: 'pkg_10', label: '10點套票', price: 880 },
+    { package_key: 'pkg_35', label: '35點套票', price: 2640 },
+    { package_key: 'custom_3', label: '實習教練A plan', price: 880 },
+    { package_key: 'custom_4', label: 'B Plan', price: 2640 }
+  ]
+  for (const pkg of paid) assert.equal(resolveIsPromotion({ ...pkg, keywords: [] }), false, pkg.label)
+})
+
+test('自訂$0推廣款交易排除出首次開卡', () => {
+  const packages = [{ package_key: 'custom_1', label: '20次測量送2格', price: 0, keywords: [] }]
+  const r = calculateAnnualClubReport([
+    txn('a', '運動套票', '2026-02-01T01:00:00Z', { note: '售出 20次測量送2格', amount: 0 })
+  ], [], 2026, 'me@example.com', packages)
+  assert.equal(r.totals[1], 0)
+  assert.equal(r.totals[0], 0)
+})
