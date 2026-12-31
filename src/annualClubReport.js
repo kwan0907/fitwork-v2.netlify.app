@@ -1,4 +1,5 @@
 import { hkDay } from './reportMath.js'
+import { isPromotionTransaction } from './packagePromotion.js'
 
 export const ANNUAL_CLUB_ITEMS = [
   '本月首次體驗人數',
@@ -23,8 +24,9 @@ const num = value => {
 // - 第 1 項首次體驗 = 首次試堂人數 + 首次開卡人數（同一人兩邊都計，重複正常）
 // - 第 3 項續卡 = 非首次運動套票交易，按月計不重複人數
 // - 第 5/6/9 項取逐月控制台 herbalife_stats（recruits_pc / recruits_vip / recruits_sup）
+// - 推廣套票（設定「推廣套票」開關）交易完全排除：唔計首次開卡／續卡／體驗入面嘅開卡部分
 // - 第 7/8 項系統冇身份變更歷史，一律 null（顯示「—（需人手）」），唔作數
-export function calculateAnnualClubReport(transactions, statsRows, year, ownerEmail = '') {
+export function calculateAnnualClubReport(transactions, statsRows, year, ownerEmail = '', packages = []) {
   const y = Number(year)
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`)
   const blank = () => Array(9).fill(0)
@@ -34,6 +36,7 @@ export function calculateAnnualClubReport(transactions, statsRows, year, ownerEm
   const rows = (transactions || []).filter(t =>
     t && t.type === 'income' && t.client_id !== null && t.client_id !== undefined && t.client_id !== '' &&
     CATEGORIES.includes(t.category) &&
+    !isPromotionTransaction(t, packages) &&
     (!owner || String(t.owner_email || '').trim().toLowerCase() === owner))
 
   const firstDay = new Map() // `${client_id}|${category}` -> earliest hk day

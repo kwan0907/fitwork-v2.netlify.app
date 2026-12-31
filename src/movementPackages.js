@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { cleanPackageKeywords, keywordsWithPromotion, resolveIsPromotion } from './packagePromotion.js'
 
 export const DEFAULT_MOVEMENT_PACKAGES = [
   {
@@ -23,7 +24,7 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     force_income_when_zero: false, keywords: ['運動30點送5點', '35點套票', '35點'], is_active: true, sort_order: 30
   },
   {
-    package_key: 'pkg_vip30', label: 'VIP點數30點', emoji: '🌟', price: 0, base_cost: 1155,
+    package_key: 'pkg_vip30', label: 'VIP點數30點', emoji: '🌟', price: 0, base_cost: 1155, is_promotion: true,
     category: '運動套票', transaction_mode: 'auto', force_profit: 0, expiry_years: 1,
     increment_pkg_count: true, apply_new_customer_discount: true, new_customer_discount: 98,
     apply_referral_cost: true, referral_cost: 53, referral_price_override: null,
@@ -39,7 +40,7 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     is_active: true, sort_order: 50
   },
   {
-    package_key: 'exp_30', label: '體驗卡30人次', emoji: '🎟️', price: 0, base_cost: 750,
+    package_key: 'exp_30', label: '體驗卡30人次', emoji: '🎟️', price: 0, base_cost: 750, is_promotion: true,
     category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
     increment_pkg_count: true, apply_new_customer_discount: true, new_customer_discount: 98,
     apply_referral_cost: true, referral_cost: 53, referral_price_override: null,
@@ -93,7 +94,8 @@ export function normalizeMovementPackage(row) {
     referral_cost: toNumber(row.referral_cost, 53),
     referral_price_override: row.referral_price_override === null || row.referral_price_override === '' || row.referral_price_override === undefined ? null : toNumber(row.referral_price_override),
     force_income_when_zero: Boolean(row.force_income_when_zero),
-    keywords: Array.isArray(row.keywords) ? row.keywords.filter(Boolean) : [],
+    keywords: cleanPackageKeywords(row),
+    is_promotion: resolveIsPromotion(row),
     is_active: row.is_active !== false,
     sort_order: parseInt(row.sort_order || 100, 10) || 100
   }
@@ -152,7 +154,10 @@ export async function loadMovementPackages({ includeInactive = false, ensureDefa
   if (error) throw error
 
   if (ensureDefaults && (!data || data.length === 0)) {
-    const rows = DEFAULT_MOVEMENT_PACKAGES.map(pkg => ({ ...pkg, owner_email: user.email }))
+    const rows = DEFAULT_MOVEMENT_PACKAGES.map(pkg => {
+      const { is_promotion, ...rest } = pkg
+      return { ...rest, keywords: keywordsWithPromotion(pkg), owner_email: user.email }
+    })
     const { error: insertError } = await supabase.from('movement_package_settings').insert(rows)
     if (insertError) throw insertError
 
@@ -192,7 +197,7 @@ export async function saveMovementPackage(pkg) {
     referral_cost: p.referral_cost,
     referral_price_override: p.referral_price_override,
     force_income_when_zero: p.force_income_when_zero,
-    keywords: p.keywords,
+    keywords: keywordsWithPromotion(p),
     is_active: p.is_active,
     sort_order: p.sort_order
   }

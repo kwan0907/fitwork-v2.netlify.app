@@ -9,10 +9,11 @@ import { supabase, isReadOnlyPreview } from '../supabase'
 import { downloadOwnedTransactionsBackup } from '../transactionsBackup'
 import { candidatePaidTrials, planTrialCorrection, trialCorrectionRecord, sameTrialSource } from '../trialCorrection'
 import { calculateAnnualClubReport, formatAnnualClubWhatsApp } from '../annualClubReport'
+import { loadMovementPackages } from '../movementPackages'
 
 const store = useMainStore()
 const fund = useProductFundStore()
-onMounted(() => { fund.load(true); loadClubStats(); store.loadAllTransactions() })
+onMounted(() => { fund.load(true); loadClubStats(); loadClubPackages(); store.loadAllTransactions() })
 
 // 年嘉許俱樂部報表（唯讀）：交易由 store 已載入資料計，控制台數字唯讀查詢
 const clubYear = ref(new Date().getFullYear())
@@ -41,8 +42,13 @@ async function loadClubStats() {
   }
 }
 watch(clubYear, () => { clubSelection.value = 'all'; loadClubStats() })
+const clubPackages = ref([])
+async function loadClubPackages() {
+  try { clubPackages.value = await loadMovementPackages({ includeInactive: true, ensureDefaults: false }) }
+  catch { clubPackages.value = [] }
+}
 const clubReport = computed(() => calculateAnnualClubReport(
-  store.transactions, clubStats.value, clubYear.value, store.session?.user?.email || ''))
+  store.transactions, clubStats.value, clubYear.value, store.session?.user?.email || '', clubPackages.value))
 const clubMonthRow = computed(() => clubReport.value.months.find(r => r.month === clubSelection.value) || null)
 const clubIncomplete = computed(() => store.hasMoreTxn || store.isFetchingMore || Boolean(store.transactionsLoadError))
 async function copyClubWhatsApp() {
@@ -390,7 +396,7 @@ function exportCsv() {
             </tr>
           </tbody>
         </table>
-        <p class="section-note">第 1 項首次體驗 = 首次試堂人數 + 首次開卡人數（同一人兩邊都計）；首次以全部歷史判定；第 5、6、9 項取逐月控制台填寫數字；第 7、8 項系統冇身份變更歷史，需人手查公司後台補。報表只讀，唔會更改任何資料。</p>
+        <p class="section-note">第 1 項首次體驗 = 首次試堂人數 + 首次開卡人數（同一人兩邊都計）；首次以全部歷史判定；推廣套票（設定入面標記）唔計購買次數／續卡；第 5、6、9 項取逐月控制台填寫數字；第 7、8 項系統冇身份變更歷史，需人手查公司後台補。報表只讀，唔會更改任何資料。</p>
       </section>
       <section class="report-card ledger">
         <div class="section-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h2>交易明細</h2></div><span>{{ totalRows }} 筆</span></div>

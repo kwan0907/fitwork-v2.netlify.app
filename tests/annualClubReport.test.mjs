@@ -75,3 +75,45 @@ test('空資料唔爆，全部零', () => {
   assert.equal(r.months.length, 12)
   assert.deepEqual(r.totals, [0, 0, 0, 0, 0, 0, null, null, 0])
 })
+
+import { resolveIsPromotion, keywordsWithPromotion, cleanPackageKeywords } from '../src/packagePromotion.js'
+
+test('推廣套票預設：體驗卡30人次同VIP點數30點係推廣，舊資料無標記都認到', () => {
+  assert.equal(resolveIsPromotion({ package_key: 'exp_30', keywords: [] }), true)
+  assert.equal(resolveIsPromotion({ package_key: 'pkg_vip30', keywords: [] }), true)
+  assert.equal(resolveIsPromotion({ package_key: 'pkg_10', keywords: [] }), false)
+})
+
+test('推廣開關存 keywords 標記，讀返一致，介面關鍵字唔顯示標記', () => {
+  const on = { package_key: 'pkg_10', label: '10點套票', keywords: ['10點'], is_promotion: true }
+  const stored = keywordsWithPromotion(on)
+  assert.equal(resolveIsPromotion({ package_key: 'pkg_10', keywords: stored }), true)
+  assert.deepEqual(cleanPackageKeywords({ keywords: stored }), ['10點'])
+  const off = { package_key: 'exp_30', label: '體驗卡30人次', keywords: [], is_promotion: false }
+  assert.equal(resolveIsPromotion({ package_key: 'exp_30', keywords: keywordsWithPromotion(off) }), false)
+})
+
+test('推廣套票交易唔計首次開卡/續卡/體驗，之後真購買先算首次', () => {
+  const packages = [
+    { package_key: 'exp_30', label: '體驗卡30人次', keywords: ['體驗卡30'], is_promotion: true },
+    { package_key: 'pkg_10', label: '10點套票', keywords: ['10點'], is_promotion: false }
+  ]
+  const r = calculateAnnualClubReport([
+    txn('a', '運動套票', '2026-02-01T01:00:00Z', { note: '售出 體驗卡30人次' }),
+    txn('a', '運動套票', '2026-03-01T01:00:00Z', { note: '售出 10點套票' }),
+    txn('a', '運動套票', '2026-04-01T01:00:00Z', { note: '售出 體驗卡30人次' }),
+    txn('b', '運動套票', '2026-02-05T01:00:00Z', { note: '[批量匯入] 售出 體驗卡30人次' })
+  ], [], 2026, 'me@example.com', packages)
+  assert.equal(r.months.find(m => m.month === '2026-02').values[1], 0)
+  assert.equal(r.months.find(m => m.month === '2026-03').values[1], 1)
+  assert.equal(r.months.find(m => m.month === '2026-03').values[0], 1)
+  assert.equal(r.totals[2], 0)
+})
+
+test('識別唔到款式嘅舊交易當正常購買計', () => {
+  const r = calculateAnnualClubReport([
+    txn('a', '運動套票', '2026-02-01T01:00:00Z', { note: '' }),
+    txn('b', '運動套票', '2026-02-02T01:00:00Z', {})
+  ], [], 2026, 'me@example.com', [])
+  assert.equal(r.totals[1], 2)
+})
