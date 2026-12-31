@@ -7,6 +7,9 @@
 // 唔係推廣：試堂$98、10點套票$880、35點套票$2640、實習教練A plan$880、B Plan$2640
 export const PROMOTION_MARKER = '__is_promotion__'
 export const NOT_PROMOTION_MARKER = '__not_promotion__'
+// 價格／成本待定標記（POS 新增款，Kwan 未俾賣出價格）：售價暫填 0 但唔係免費，
+// 介面顯示「價格待定」；填返售價 >0 後自動清除。
+export const PRICE_PENDING_MARKER = '__price_pending__'
 export const DEFAULT_PROMOTION_KEYS = ['exp_30', 'pkg_vip30', 'referral_free', 'pkg_1_free', 'redeem_50', 'redeem_100']
 export const DEFAULT_PROMOTION_LABELS = ['VIP點數30點', '介紹朋友贈堂', '體驗卡30人次', '新增1格',
   '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格']
@@ -14,7 +17,7 @@ export const DEFAULT_PROMOTION_LABELS = ['VIP點數30點', '介紹朋友贈堂',
 const rawKeywords = row => Array.isArray(row?.keywords) ? row.keywords.filter(Boolean) : []
 
 export function cleanPackageKeywords(row) {
-  return rawKeywords(row).filter(k => k !== PROMOTION_MARKER && k !== NOT_PROMOTION_MARKER)
+  return rawKeywords(row).filter(k => k !== PROMOTION_MARKER && k !== NOT_PROMOTION_MARKER && k !== PRICE_PENDING_MARKER)
 }
 
 export function resolveIsPromotion(row) {
@@ -29,15 +32,25 @@ export function resolveIsPromotion(row) {
   return Number(row.price) === 0 && row.price !== null && row.price !== undefined && row.price !== ''
 }
 
+export function resolvePricePending(row) {
+  if (!row) return false
+  if (Number(row.price) > 0) return false
+  if (typeof row.price_pending === 'boolean') return row.price_pending
+  return rawKeywords(row).includes(PRICE_PENDING_MARKER)
+}
+
 export function keywordsWithPromotion(row) {
-  return [...cleanPackageKeywords(row), resolveIsPromotion(row) ? PROMOTION_MARKER : NOT_PROMOTION_MARKER]
+  const markers = [resolveIsPromotion(row) ? PROMOTION_MARKER : NOT_PROMOTION_MARKER]
+  if (resolvePricePending(row)) markers.push(PRICE_PENDING_MARKER)
+  return [...cleanPackageKeywords(row), ...markers]
 }
 
 // 交易冇 package_key 欄位，靠備註「售出 <套票名>」識別款式：
 // 用推廣套票嘅名稱／關鍵字（長字優先）對備註做包含比對。
 // 識別唔到嘅舊交易當正常購買計（唔估、唔誤刪）。
 const DEFAULT_PROMOTION_MATCHERS = ['體驗卡30人次', '體驗卡30', 'VIP點數30點', 'VIP30',
-  '介紹朋友贈堂', '新增1格', '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格']
+  '介紹朋友贈堂', '新增1格', '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格',
+  '發佈會送2格', '發佈會後開卡送3格', 'BZ Open Day獎賞2格', 'Open Day獎賞2格']
 
 export function promotionMatchers(packages) {
   const matchers = []

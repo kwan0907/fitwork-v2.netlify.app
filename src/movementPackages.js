@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { cleanPackageKeywords, keywordsWithPromotion, resolveIsPromotion } from './packagePromotion.js'
+import { cleanPackageKeywords, keywordsWithPromotion, resolveIsPromotion, resolvePricePending } from './packagePromotion.js'
 
 export const DEFAULT_MOVEMENT_PACKAGES = [
   {
@@ -21,7 +21,7 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
     increment_pkg_count: true, apply_new_customer_discount: true, new_customer_discount: 98,
     apply_referral_cost: true, referral_cost: 53, referral_price_override: null,
-    force_income_when_zero: false, keywords: ['運動30點送5點', '35點套票', '35點'], is_active: true, sort_order: 30
+    force_income_when_zero: false, keywords: ['35點套票', '35點', 'VVIP 35點', 'VVIP35點'], is_active: true, sort_order: 30
   },
   {
     package_key: 'pkg_vip30', label: 'VIP點數30點', emoji: '🌟', price: 0, base_cost: 1155, is_promotion: true,
@@ -66,8 +66,104 @@ export const DEFAULT_MOVEMENT_PACKAGES = [
     increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
     apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
     force_income_when_zero: false, keywords: ['100積分兌換', '100積分'], is_active: true, sort_order: 90
+  },
+  // POS 有、BZ 未有（Kwan 2026-12-31 確認新增，1點=1格）。
+  // 賣出價格／成本 Kwan 未俾：暫填 0 + price_pending，介面顯示「價格待定」，唔估價。
+  // 推廣按性質明確標記（is_promotion），售賣款即使暫 $0 都唔當推廣。
+  {
+    package_key: 'self_10', label: '自用卡10點', emoji: '🎟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['自用卡10點', '自用卡10'], is_active: true, sort_order: 100
+  },
+  {
+    package_key: 'self_30cup', label: '自用卡30杯', emoji: '🥤', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['自用卡30杯', '自用卡30'], is_active: true, sort_order: 110
+  },
+  {
+    package_key: 'promo_card_40', label: '促銷卡40點', emoji: '🎟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['促銷卡40點', '促銷卡40'], is_active: true, sort_order: 120
+  },
+  {
+    package_key: 'pkg_1', label: '運動格1點', emoji: '🎟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['運動格1點', '運動1點', '運動1格'], is_active: true, sort_order: 130
+  },
+  {
+    package_key: 'pkg_30plus5', label: '運動30點送5點', emoji: '👑', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['運動30點送5點', '30點送5點'], is_active: true, sort_order: 140
+  },
+  {
+    package_key: 'venue_booking', label: '包場', emoji: '🏟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['包場'], is_active: true, sort_order: 150
+  },
+  {
+    package_key: 'launch_gift_2', label: '發佈會送2格', emoji: '🎁', price: 0, base_cost: 0, is_promotion: true, price_pending: true,
+    category: '贈堂', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['發佈會送2格', '發佈會送2點'], is_active: true, sort_order: 160
+  },
+  {
+    package_key: 'launch_open_gift_3', label: '發佈會後開卡送3格', emoji: '🎁', price: 0, base_cost: 0, is_promotion: true, price_pending: true,
+    category: '贈堂', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['發佈會後開卡送3格', '發佈會後開卡送3點'], is_active: true, sort_order: 170
+  },
+  {
+    package_key: 'promo_card_30plus8', label: '促銷卡30格送8格', emoji: '🎟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['促銷卡30格送8格', '促銷卡30格', '促銷卡30點送8點'], is_active: true, sort_order: 180
+  },
+  {
+    package_key: 'exp_20', label: '體驗卡20點(10人次)', emoji: '🎟️', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 1,
+    increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['體驗卡20點', '體驗卡10人次'], is_active: true, sort_order: 190
+  },
+  {
+    package_key: 'nc_single', label: 'NC卡(單杯)', emoji: '🥤', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['NC卡(單杯)', 'NC卡單杯', 'NC單杯'], is_active: true, sort_order: 200
+  },
+  {
+    package_key: 'nc_10meal', label: 'NC卡(10餐)', emoji: '🥤', price: 0, base_cost: 0, is_promotion: false, price_pending: true,
+    category: '運動套票', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['NC卡(10餐)', 'NC卡10餐', 'NC10餐'], is_active: true, sort_order: 210
+  },
+  {
+    package_key: 'open_day_gift_2', label: 'BZ Open Day獎賞2格', emoji: '🎁', price: 0, base_cost: 0, is_promotion: true, price_pending: true,
+    category: '贈堂', transaction_mode: 'auto', force_profit: null, expiry_years: 0,
+    increment_pkg_count: false, apply_new_customer_discount: false, new_customer_discount: 98,
+    apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
+    force_income_when_zero: false, keywords: ['BZ Open Day獎賞2格', 'Open Day獎賞2格', 'Open Day獎賞2點'], is_active: true, sort_order: 220
   }
 ]
+
+export const POS_PACKAGE_KEYS = ['self_10','self_30cup','promo_card_40','pkg_1','pkg_30plus5','venue_booking','launch_gift_2','launch_open_gift_3','promo_card_30plus8','exp_20','nc_single','nc_10meal','open_day_gift_2']
 
 const toNumber = (value, fallback = 0) => {
   const n = Number(value)
@@ -96,6 +192,7 @@ export function normalizeMovementPackage(row) {
     force_income_when_zero: Boolean(row.force_income_when_zero),
     keywords: cleanPackageKeywords(row),
     is_promotion: resolveIsPromotion(row),
+    price_pending: resolvePricePending(row),
     is_active: row.is_active !== false,
     sort_order: parseInt(row.sort_order || 100, 10) || 100
   }
@@ -103,7 +200,7 @@ export function normalizeMovementPackage(row) {
 
 export function packageDisplayName(pkg) {
   const p = normalizeMovementPackage(pkg)
-  const money = Number.isFinite(p.price) ? ` ($${Number(p.price).toLocaleString('en-HK', { maximumFractionDigits: 2 })})` : ''
+  const money = p.price_pending ? ' (價格待定)' : Number.isFinite(p.price) ? ` ($${Number(p.price).toLocaleString('en-HK', { maximumFractionDigits: 2 })})` : ''
   return `${p.emoji} ${p.label}${money}`
 }
 
@@ -155,7 +252,7 @@ export async function loadMovementPackages({ includeInactive = false, ensureDefa
 
   if (ensureDefaults && (!data || data.length === 0)) {
     const rows = DEFAULT_MOVEMENT_PACKAGES.map(pkg => {
-      const { is_promotion, ...rest } = pkg
+      const { is_promotion, price_pending, ...rest } = pkg
       return { ...rest, keywords: keywordsWithPromotion(pkg), owner_email: user.email }
     })
     const { error: insertError } = await supabase.from('movement_package_settings').insert(rows)
@@ -169,6 +266,21 @@ export async function loadMovementPackages({ includeInactive = false, ensureDefa
       .order('created_at', { ascending: true })
     if (retry.error) throw retry.error
     data = retry.data || []
+  }
+
+  if (ensureDefaults && data && data.length > 0) {
+    const existingKeys = new Set(data.map(row => row.package_key))
+    const missing = DEFAULT_MOVEMENT_PACKAGES.filter(pkg => POS_PACKAGE_KEYS.includes(pkg.package_key) && !existingKeys.has(pkg.package_key))
+    if (missing.length > 0) {
+      const rows = missing.map(pkg => {
+        const { is_promotion, price_pending, ...rest } = pkg
+        return { ...rest, keywords: keywordsWithPromotion(pkg), owner_email: user.email }
+      })
+      const { data: inserted, error: insertError } = await supabase.from('movement_package_settings').insert(rows).select('*')
+      // Preview 唯讀保護等情況下寫入失敗：本地顯示預設款，唔阻使用
+      data = insertError ? [...data, ...rows] : [...data, ...(inserted || rows)]
+      data = [...data].sort((a, b) => (a.sort_order || 100) - (b.sort_order || 100))
+    }
   }
 
   return (data || []).map(normalizeMovementPackage)

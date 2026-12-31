@@ -148,3 +148,25 @@ test('自訂$0推廣款交易排除出首次開卡', () => {
   assert.equal(r.totals[1], 0)
   assert.equal(r.totals[0], 0)
 })
+
+import { resolvePricePending } from '../src/packagePromotion.js'
+
+test('POS新增款：售賣款暫$0唔當推廣，送格/獎賞係推廣，價格待定', () => {
+  const sale = ['自用卡10點','自用卡30杯','促銷卡40點','運動格1點','運動30點送5點','包場','促銷卡30格送8格','體驗卡20點(10人次)','NC卡(單杯)','NC卡(10餐)']
+  for (const label of sale) {
+    const row = { label, price: 0, is_promotion: false, price_pending: true, keywords: [] }
+    assert.equal(resolveIsPromotion(row), false, label)
+    assert.equal(resolvePricePending(row), true, label)
+    const stored = keywordsWithPromotion(row)
+    assert.equal(resolveIsPromotion({ label, price: 0, keywords: stored }), false, label)
+    assert.equal(resolvePricePending({ label, price: 0, keywords: stored }), true, label)
+  }
+  const gift = ['發佈會送2格','發佈會後開卡送3格','BZ Open Day獎賞2格']
+  for (const label of gift) {
+    const row = { label, price: 0, is_promotion: true, price_pending: true, keywords: [] }
+    assert.equal(resolveIsPromotion(row), true, label)
+    assert.equal(resolveIsPromotion({ label, price: 0, keywords: keywordsWithPromotion(row) }), true, label)
+  }
+  // 填返售價後價格待定自動清除
+  assert.equal(resolvePricePending({ label: '自用卡10點', price: 500, price_pending: true, keywords: [] }), false)
+})
