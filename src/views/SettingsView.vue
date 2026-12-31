@@ -44,7 +44,7 @@ const blankPackage = () => normalizeMovementPackage({
   transaction_mode: 'auto', force_profit: null, expiry_years: 1,
   increment_pkg_count: true, apply_new_customer_discount: false, new_customer_discount: 98,
   apply_referral_cost: false, referral_cost: 53, referral_price_override: null,
-  force_income_when_zero: false, keywords: [], is_active: true,
+  force_income_when_zero: false, keywords: [], is_promotion: false, is_active: true,
   sort_order: (packageRows.value.at(-1)?.sort_order || 90) + 10
 })
 
@@ -69,7 +69,7 @@ onMounted(async () => {
 async function refreshPackages() {
   packagesLoading.value = true
   try {
-    packageRows.value = await loadMovementPackages({ includeInactive: true, ensureDefaults: false })
+    packageRows.value = await loadMovementPackages({ includeInactive: true, ensureDefaults: true })
   } catch (err) {
     alert('套票設定讀取失敗：' + (err?.message || '未知錯誤'))
   } finally {
@@ -186,12 +186,16 @@ async function handleLogout() {
           <div class="package-main">
             <div class="package-name">{{ pkg.emoji }} {{ pkg.label }} <span v-if="!pkg.is_active">（已停用）</span></div>
             <div class="package-money">
-              <span>售價 <b>${{ pkg.price }}</b></span>
-              <span>成本 <b>${{ pkg.base_cost }}</b></span>
+              <span>售價 <b>{{ pkg.price_pending ? '價格待定' : '$' + pkg.price }}</b></span>
+              <span>成本 <b>{{ pkg.cost_pending ? '成本待定' : '$' + pkg.base_cost }}</b></span>
               <span>利潤 <b :class="{ loss: packageProfit(pkg) < 0 }">${{ packageProfit(pkg) }}</b></span>
             </div>
             <div class="package-rules">
               <span>{{ pkg.category }}</span>
+              <span v-if="pkg.is_promotion">推廣套票（唔計購買次數）</span>
+              <span v-if="pkg.price_pending && pkg.cost_pending">價格／成本待定</span>
+              <span v-else-if="pkg.price_pending">價格待定</span>
+              <span v-else-if="pkg.cost_pending">成本待定</span>
               <span>{{ pkg.expiry_years > 0 ? `有效期 +${pkg.expiry_years}年` : '不延長有效期' }}</span>
               <span v-if="pkg.apply_new_customer_discount">新客 -${{ pkg.new_customer_discount }}</span>
               <span v-if="pkg.apply_referral_cost">轉介成本 +${{ pkg.referral_cost }}</span>
@@ -250,6 +254,7 @@ async function handleLogout() {
           </div>
 
           <div class="toggle-list">
+            <label><input type="checkbox" v-model="editingPackage.is_promotion"> 推廣套票（不屬於購買次數／續卡，年嘉許俱樂部報表唔計）</label>
             <label><input type="checkbox" v-model="editingPackage.increment_pkg_count"> 購買後增加買卡次數</label>
             <label><input type="checkbox" v-model="editingPackage.force_income_when_zero"> $0 項目仍記作收入（VIP 30點類型）</label>
             <label><input type="checkbox" v-model="editingPackage.apply_new_customer_discount"> 套用新客首次買卡扣減</label>

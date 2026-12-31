@@ -8,10 +8,64 @@ import { recordedCost, reportDetailRows, reportDetailTotal, filterReportDetailRo
 import { supabase, isReadOnlyPreview } from '../supabase'
 import { downloadOwnedTransactionsBackup } from '../transactionsBackup'
 import { candidatePaidTrials, planTrialCorrection, trialCorrectionRecord, sameTrialSource } from '../trialCorrection'
+import { calculateAnnualClubReport, formatAnnualClubWhatsApp } from '../annualClubReport'
+import { loadMovementPackages } from '../movementPackages'
 
 const store = useMainStore()
 const fund = useProductFundStore()
-onMounted(() => fund.load(true))
+onMounted(() => { fund.load(true); loadClubStats(); loadClubPackages(); store.loadAllTransactions() })
+
+// 年嘉許俱樂部報表（唯讀）：交易由 store 已載入資料計，控制台數字唯讀查詢
+const clubYear = ref(new Date().getFullYear())
+const clubSelection = ref('all')
+const clubStats = ref([])
+const clubStatsError = ref('')
+const clubCopied = ref(false)
+const clubYears = computed(() => {
+  const now = new Date().getFullYear()
+  return [now - 2, now - 1, now, now + 1]
+})
+async function loadClubStats() {
+  clubStatsError.value = ''
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.user?.email) { clubStats.value = []; return }
+    const { data, error } = await supabase.from('herbalife_stats')
+      .select('month, recruits_pc, recruits_vip, recruits_sup')
+      .eq('user_email', session.user.email)
+      .like('month', `${clubYear.value}-%`)
+    if (error) throw error
+    clubStats.value = data || []
+  } catch (cause) {
+    clubStats.value = []
+    clubStatsError.value = cause?.message || '控制台數字讀取失敗'
+  }
+}
+watch(clubYear, () => { clubSelection.value = 'all'; loadClubStats() })
+const clubPackages = ref([])
+async function loadClubPackages() {
+  try { clubPackages.value = await loadMovementPackages({ includeInactive: true, ensureDefaults: false }) }
+  catch { clubPackages.value = [] }
+}
+const clubReport = computed(() => calculateAnnualClubReport(
+  store.transactions, clubStats.value, clubYear.value, store.session?.user?.email || '', clubPackages.value))
+const clubMonthRow = computed(() => clubReport.value.months.find(r => r.month === clubSelection.value) || null)
+const clubIncomplete = computed(() => store.hasMoreTxn || store.isFetchingMore || Boolean(store.transactionsLoadError))
+async function copyClubWhatsApp() {
+  const text = formatAnnualClubWhatsApp(clubReport.value, clubSelection.value)
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    document.body.appendChild(area)
+    area.select()
+    document.execCommand('copy')
+    area.remove()
+  }
+  clubCopied.value = true
+  setTimeout(() => { clubCopied.value = false }, 2000)
+}
 const periodType = ref('month')
 const branch = ref('全部分店')
 const customStart = ref('')
@@ -307,6 +361,43 @@ function exportCsv() {
         <div class="sales-strip"><span>套票交易：新開 <b>{{ report.packages.new }}</b></span><span>續卡 <b>{{ report.packages.renewal }}</b></span><span>未標明 <b>{{ report.packages.unknown }}</b></span></div>
       </section>
 
+
+      <section class="report-card club-card" aria-label="年嘉許俱樂部報表">
+        <div class="section-heading"><div><p class="eyebrow">ANNUAL CLUB REPORT</p><h2>年嘉許俱樂部報表</h2></div><span>唯讀計算</span></div>
+        <div class="club-filters">
+          <label>年份<select v-model.number="clubYear">
+            <option v-for="y in clubYears" :key="y" :value="y">{{ y }} 年</option>
+          </select></label>
+          <label>月份<select v-model="clubSelection">
+            <option value="all">全年（1–12 月）</option>
+            <option v-for="row in clubReport.months" :key="row.month" :value="row.month">{{ Number(row.month.slice(5, 7)) }} 月</option>
+          </select></label>
+          <button type="button" class="club-copy" @click="copyClubWhatsApp">{{ clubCopied ? '已複製 ✓' : '複製 WhatsApp 文字' }}</button>
+        </div>
+        <p v-if="clubIncomplete" class="section-note" role="status">交易紀錄載入中或未齊，以下數字暫算，載入完成後自動更新。</p>
+        <p v-if="clubStatsError" class="section-note" role="alert">逐月控制台數字讀取失敗（{{ clubStatsError }}），第 5、6、9 項暫列 0，請重新讀取。</p>
+        <div v-if="clubSelection === 'all'" class="club-table-wrap">
+          <table class="club-table">
+            <thead><tr><th>項目</th><th v-for="m in 12" :key="m">{{ m }}月</th><th>全年合計</th></tr></thead>
+            <tbody>
+              <tr v-for="(item, i) in clubReport.items" :key="item">
+                <th>{{ i + 1 }}. {{ item }}</th>
+                <td v-for="row in clubReport.months" :key="row.month">{{ row.values[i] === null ? '—' : row.values[i] }}</td>
+                <td class="club-total">{{ clubReport.totals[i] === null ? '—（需人手）' : clubReport.totals[i] }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <table v-else class="club-table club-single">
+          <tbody>
+            <tr v-for="(item, i) in clubReport.items" :key="item">
+              <th>{{ i + 1 }}. {{ item }}</th>
+              <td>{{ clubMonthRow && clubMonthRow.values[i] !== null ? clubMonthRow.values[i] + ' 人' : '—（需人手）' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="section-note">第 1 項首次體驗 = 首次試堂人數 + 首次開卡人數（同一人兩邊都計）；首次以全部歷史判定；推廣套票（設定入面標記）唔計購買次數／續卡；第 5、6、9 項取逐月控制台填寫數字；第 7、8 項系統冇身份變更歷史，需人手查公司後台補。報表只讀，唔會更改任何資料。</p>
+      </section>
       <section class="report-card ledger">
         <div class="section-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h2>交易明細</h2></div><span>{{ totalRows }} 筆</span></div>
         <button type="button" class="review-filter" :aria-pressed="showReviewOnly" @click="showReviewOnly = !showReviewOnly; showAllRows = false">{{ showReviewOnly ? '顯示全部紀錄' : '只睇待核對紀錄' }}</button>
@@ -429,4 +520,17 @@ function exportCsv() {
  .detail-compact-row{grid-template-columns:minmax(0,1fr) auto 14px;grid-template-areas:"person amount chevron" "item amount chevron";column-gap:9px;row-gap:3px;min-height:68px;padding:10px 4px}.detail-person{grid-area:person;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}.detail-person strong{display:inline;font-size:14px}.detail-person small{display:inline;margin:0;font-size:10px}.detail-item{grid-area:item}.detail-item>span{font-size:12px}.detail-item>small{display:none}.detail-amount{grid-area:amount}.detail-amount strong{font-size:13px}.mobile-profit{display:block;font-size:11px;color:#8b7562;margin-top:5px}.detail-margin{display:none}.detail-chevron{grid-area:chevron;font-size:16px}.detail-facts{grid-template-columns:1fr 1fr;gap:11px 15px}.detail-expanded{padding:0 10px 12px}.detail-transaction.expanded .detail-compact-row{padding-left:8px;padding-right:8px}
 }
 @media(max-width:360px){.detail-person{gap:2px 6px}.detail-person small{font-size:10px}.detail-amount strong{font-size:12px}.detail-compact-row{column-gap:6px}.detail-view-switch button{min-width:48px}}
+
+.club-filters{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:13px}
+.club-filters label{font-size:12px;font-weight:800;color:#8d765f}
+.club-filters select{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #ead5c5;border-radius:13px;background:#fffbf7;color:#514338;font-size:15px;font-weight:800;min-width:0}
+.club-copy{border:0;border-radius:13px;background:#b86e4a;color:#fff;padding:12px 14px;font:inherit;font-size:13px;font-weight:900;white-space:nowrap;cursor:pointer}
+.club-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.club-table{border-collapse:collapse;width:100%;font-size:13px}
+.club-table th,.club-table td{border-top:1px solid #f0e7de;padding:9px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.club-table thead th{border-top:0;color:#8d765f;font-size:11px}
+.club-table tbody th{text-align:left;font-weight:800;color:#45392f;white-space:normal;min-width:150px}
+.club-table .club-total{font-weight:900;color:#a65e3e}
+.club-single td{font-weight:900;color:#a65e3e}
+@media(max-width:600px){.club-filters{grid-template-columns:1fr 1fr}.club-copy{grid-column:1/-1}}
 </style>
