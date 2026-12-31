@@ -187,13 +187,15 @@ async function handleLogout() {
             <div class="package-name">{{ pkg.emoji }} {{ pkg.label }} <span v-if="!pkg.is_active">（已停用）</span></div>
             <div class="package-money">
               <span>售價 <b>{{ pkg.price_pending ? '價格待定' : '$' + pkg.price }}</b></span>
-              <span>成本 <b>{{ pkg.price_pending ? '待定' : '$' + pkg.base_cost }}</b></span>
+              <span>成本 <b>{{ pkg.cost_pending ? '成本待定' : '$' + pkg.base_cost }}</b></span>
               <span>利潤 <b :class="{ loss: packageProfit(pkg) < 0 }">${{ packageProfit(pkg) }}</b></span>
             </div>
             <div class="package-rules">
               <span>{{ pkg.category }}</span>
               <span v-if="pkg.is_promotion">推廣套票（唔計購買次數）</span>
-              <span v-if="pkg.price_pending">價格／成本待定</span>
+              <span v-if="pkg.price_pending && pkg.cost_pending">價格／成本待定</span>
+              <span v-else-if="pkg.price_pending">價格待定</span>
+              <span v-else-if="pkg.cost_pending">成本待定</span>
               <span>{{ pkg.expiry_years > 0 ? `有效期 +${pkg.expiry_years}年` : '不延長有效期' }}</span>
               <span v-if="pkg.apply_new_customer_discount">新客 -${{ pkg.new_customer_discount }}</span>
               <span v-if="pkg.apply_referral_cost">轉介成本 +${{ pkg.referral_cost }}</span>

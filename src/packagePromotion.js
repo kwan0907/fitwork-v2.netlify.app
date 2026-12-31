@@ -7,9 +7,11 @@
 // 唔係推廣：試堂$98、10點套票$880、35點套票$2640、實習教練A plan$880、B Plan$2640
 export const PROMOTION_MARKER = '__is_promotion__'
 export const NOT_PROMOTION_MARKER = '__not_promotion__'
-// 價格／成本待定標記（POS 新增款，Kwan 未俾賣出價格）：售價暫填 0 但唔係免費，
-// 介面顯示「價格待定」；填返售價 >0 後自動清除。
+// 價格／成本待定標記（POS 新增款）：售價／成本未定時分別標記，介面顯示
+// 「價格待定」／「成本待定」；填返 >0 後自動清除。賣出 $0 已定（如自用卡
+// 全是成本）唔加價格待定，亦唔當推廣（靠 NOT_PROMOTION_MARKER 明確標記）。
 export const PRICE_PENDING_MARKER = '__price_pending__'
+export const COST_PENDING_MARKER = '__cost_pending__'
 export const DEFAULT_PROMOTION_KEYS = ['exp_30', 'pkg_vip30', 'referral_free', 'pkg_1_free', 'redeem_50', 'redeem_100']
 export const DEFAULT_PROMOTION_LABELS = ['VIP點數30點', '介紹朋友贈堂', '體驗卡30人次', '新增1格',
   '50積分兌換', '100積分兌換', '20次測量送2格', '推薦朋友送運動2格']
@@ -17,7 +19,7 @@ export const DEFAULT_PROMOTION_LABELS = ['VIP點數30點', '介紹朋友贈堂',
 const rawKeywords = row => Array.isArray(row?.keywords) ? row.keywords.filter(Boolean) : []
 
 export function cleanPackageKeywords(row) {
-  return rawKeywords(row).filter(k => k !== PROMOTION_MARKER && k !== NOT_PROMOTION_MARKER && k !== PRICE_PENDING_MARKER)
+  return rawKeywords(row).filter(k => k !== PROMOTION_MARKER && k !== NOT_PROMOTION_MARKER && k !== PRICE_PENDING_MARKER && k !== COST_PENDING_MARKER)
 }
 
 export function resolveIsPromotion(row) {
@@ -39,9 +41,19 @@ export function resolvePricePending(row) {
   return rawKeywords(row).includes(PRICE_PENDING_MARKER)
 }
 
+export function resolveCostPending(row) {
+  if (!row) return false
+  if (Number(row.base_cost) > 0) return false
+  if (typeof row.cost_pending === 'boolean') return row.cost_pending
+  const keywords = rawKeywords(row)
+  // 舊標記 __price_pending__ 代表價格／成本都未定
+  return keywords.includes(COST_PENDING_MARKER) || keywords.includes(PRICE_PENDING_MARKER)
+}
+
 export function keywordsWithPromotion(row) {
   const markers = [resolveIsPromotion(row) ? PROMOTION_MARKER : NOT_PROMOTION_MARKER]
   if (resolvePricePending(row)) markers.push(PRICE_PENDING_MARKER)
+  if (resolveCostPending(row)) markers.push(COST_PENDING_MARKER)
   return [...cleanPackageKeywords(row), ...markers]
 }
 

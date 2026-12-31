@@ -149,24 +149,53 @@ test('自訂$0推廣款交易排除出首次開卡', () => {
   assert.equal(r.totals[0], 0)
 })
 
-import { resolvePricePending } from '../src/packagePromotion.js'
+import { resolvePricePending, resolveCostPending } from '../src/packagePromotion.js'
+import { readFileSync } from 'node:fs'
 
-test('POS新增款：售賣款暫$0唔當推廣，送格/獎賞係推廣，價格待定', () => {
-  const sale = ['自用卡10點','自用卡30杯','促銷卡40點','運動格1點','運動30點送5點','包場','促銷卡30格送8格','體驗卡20點(10人次)','NC卡(單杯)','NC卡(10餐)']
-  for (const label of sale) {
-    const row = { label, price: 0, is_promotion: false, price_pending: true, keywords: [] }
+test('POS新增款價格/成本（Kwan 2026-12-31）：全是成本賣出$0唔當推廣、唔顯示待定', () => {
+  // 全是成本、賣出 0 已定：自用卡10點65/自用卡30杯195/運動格1點26/運動30點送5點844/體驗卡20點264
+  const costOnly = [['自用卡10點',65],['自用卡30杯',195],['運動格1點',26],['運動30點送5點',844],['體驗卡20點(10人次)',264]]
+  for (const [label, base_cost] of costOnly) {
+    const row = { label, price: 0, base_cost, is_promotion: false, price_pending: false, cost_pending: false, keywords: [] }
     assert.equal(resolveIsPromotion(row), false, label)
-    assert.equal(resolvePricePending(row), true, label)
+    assert.equal(resolvePricePending(row), false, label)
+    assert.equal(resolveCostPending(row), false, label)
     const stored = keywordsWithPromotion(row)
-    assert.equal(resolveIsPromotion({ label, price: 0, keywords: stored }), false, label)
-    assert.equal(resolvePricePending({ label, price: 0, keywords: stored }), true, label)
+    assert.equal(resolveIsPromotion({ label, price: 0, base_cost, keywords: stored }), false, label)
+    assert.equal(resolvePricePending({ label, price: 0, base_cost, keywords: stored }), false, label)
+    assert.equal(resolveCostPending({ label, price: 0, base_cost, keywords: stored }), false, label)
   }
-  const gift = ['發佈會送2格','發佈會後開卡送3格','BZ Open Day獎賞2格']
-  for (const label of gift) {
-    const row = { label, price: 0, is_promotion: true, price_pending: true, keywords: [] }
+  // 賣出已定、成本待定：包場1078/促銷卡30格送8格2640/NC單杯68/NC10餐598
+  const priceSet = [['包場',1078],['促銷卡30格送8格',2640],['NC卡(單杯)',68],['NC卡(10餐)',598]]
+  for (const [label, price] of priceSet) {
+    const row = { label, price, base_cost: 0, is_promotion: false, price_pending: false, cost_pending: true, keywords: [] }
+    assert.equal(resolveIsPromotion(row), false, label)
+    assert.equal(resolvePricePending(row), false, label)
+    assert.equal(resolveCostPending(row), true, label)
+    const stored = keywordsWithPromotion(row)
+    assert.equal(resolveCostPending({ label, price, base_cost: 0, keywords: stored }), true, label)
+    // 填返成本後成本待定自動清除
+    assert.equal(resolveCostPending({ label, price, base_cost: 100, keywords: stored }), false, label)
+  }
+  // 送格/獎賞係推廣，賣出$0已定、成本待定
+  for (const label of ['發佈會送2格','發佈會後開卡送3格','BZ Open Day獎賞2格']) {
+    const row = { label, price: 0, base_cost: 0, is_promotion: true, price_pending: false, cost_pending: true, keywords: [] }
     assert.equal(resolveIsPromotion(row), true, label)
-    assert.equal(resolveIsPromotion({ label, price: 0, keywords: keywordsWithPromotion(row) }), true, label)
+    assert.equal(resolvePricePending(row), false, label)
+    assert.equal(resolveCostPending(row), true, label)
   }
-  // 填返售價後價格待定自動清除
-  assert.equal(resolvePricePending({ label: '自用卡10點', price: 500, price_pending: true, keywords: [] }), false)
+  // 預設清單數值同促銷卡40點隱藏
+  const src = readFileSync(new URL('../src/movementPackages.js', import.meta.url), 'utf8')
+  for (const frag of ["label: '自用卡10點', emoji: '🎟️', price: 0, base_cost: 65",
+    "label: '自用卡30杯', emoji: '🥤', price: 0, base_cost: 195",
+    "label: '運動格1點', emoji: '🎟️', price: 0, base_cost: 26",
+    "label: '運動30點送5點', emoji: '👑', price: 0, base_cost: 844",
+    "label: '包場', emoji: '🏟️', price: 1078, base_cost: 0",
+    "label: '促銷卡30格送8格', emoji: '🎟️', price: 2640, base_cost: 0",
+    "label: '體驗卡20點(10人次)', emoji: '🎟️', price: 0, base_cost: 264",
+    "label: 'NC卡(單杯)', emoji: '🥤', price: 68, base_cost: 0",
+    "label: 'NC卡(10餐)', emoji: '🥤', price: 598, base_cost: 0",
+    "keywords: ['促銷卡40點', '促銷卡40'], is_active: false"]) {
+    assert.ok(src.includes(frag), frag)
+  }
 })
